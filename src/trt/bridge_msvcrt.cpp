@@ -9159,6 +9159,15 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       {"_setmode", (void*)&crt__setmode},
       {"_dup", (void*)&crt__dup},
       {"_chsize", (void*)&crt__chsize},
+      // thread family (.238): the JVM creates its threads via _beginthreadex.
+      // Left real, the REAL ucrtbase spawns raw host threads with no guest
+      // TLS/engine context (measured: JVM worker faulted at rip=0 during
+      // JNI_CreateJavaVM while the main thread exited 1). The bridge already
+      // has crt__beginthreadex (guest-engine thread trampoline); it was only
+      // missing on this ucrtbase route.
+      {"_beginthreadex", (void*)&crt__beginthreadex},
+      {"_endthreadex", (void*)&crt__endthreadex},
+      {"_beginthread", (void*)&crt__beginthread},
       {"_filelengthi64", (void*)&crt__filelengthi64},
       // FILE* family (must match bridge fopen: a bridge FILE* must never
       // reach the real ucrtbase, and a real FILE* must never reach the
