@@ -30,7 +30,7 @@ jobs:
             llvm-19 clang-19 lld-19 llvm-19-tools \
             wine64 osslsigncode openssl python3 python3-pip \
             autoconf automake libtool pkg-config bison flex \
-            cmake ninja-build libxml2-dev libssl-dev zip unzip git curl python3-pil mono-mcs mono-devel p7zip-full winetricks cabextract xvfb wine-mono wine-gecko \
+            cmake ninja-build libxml2-dev libssl-dev zip unzip git curl python3-pil mono-mcs mono-devel p7zip-full winetricks cabextract xvfb \
             || echo "### WARNUNG: apt-Hauptzeile fehlgeschlagen (Exit $?)"
           if ! command -v clang-19 >/dev/null; then
             curl -fsSL https://apt.llvm.org/llvm.sh | sudo bash -s -- 19
@@ -42,7 +42,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends wine || true
           command -v wine >/dev/null || sudo ln -sf /usr/bin/wine64 /usr/bin/wine
           wine --version || true
-          sudo apt-get install -y --no-install-recommends wine-mono wine-gecko 2>&1 | tail -3 || echo "### WARNUNG: wine-mono/wine-gecko nicht per apt installierbar"
+          # wine-mono existiert NICHT im Ubuntu-Archiv -> offizielles MSI von WineHQ laden
+          # (wine 9.0 paart mit wine-mono 8.1.0), Prefix-Bootstrapping registriert es dann automatisch
+          sudo mkdir -p /usr/share/wine/mono
+          curl -fsSL -o /usr/share/wine/mono/wine-mono-x86.msi https://dl.winehq.org/wine/wine-mono/8.1.0/wine-mono-8.1.0-x86.msi \
+            || echo "### WARNUNG: wine-mono-MSI-Download fehlgeschlagen (Exit $?)"
+          ls -la /usr/share/wine/mono/ || true
 
       - name: Clone uwp-crossbuild
         run: |
