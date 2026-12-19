@@ -172,7 +172,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           command -v makemsix >/dev/null || {
             git clone --depth 1 https://github.com/microsoft/msix-packaging /tmp/msix
-            cmake -S /tmp/msix -B /tmp/msix/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DMSIX_PACK=ON >/dev/null
+            cmake -S /tmp/msix -B /tmp/msix/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DMSIX_PACK=ON -DUSE_VALIDATION_PARSER=ON >/dev/null
             cmake --build /tmp/msix/build -j "$(nproc)"
             find /tmp/msix/build -type f -name 'makemsix*' -executable
             sudo find /tmp/msix/build -type f -name 'makemsix' -executable -exec cp {} /usr/local/bin/ \; || true
