@@ -9074,10 +9074,10 @@ extern "C" int trt_bridge_register_msvcp80(void) {
 }
 
 // ---------------------------------------------------------------- crt vfs bridge helpers
-// .237: the two file-family symbols jli.dll imports that had no bridge
+// .237: the one file-family symbol jli.dll imports that had no bridge
 // implementation yet. _wopen mirrors crt__open (Wine _open/_sopen_dispatch
-// port) with a wide->narrow path; fgets reads through the slot's host FILE*
-// exactly like crt_fgetc does.
+// port) with a wide->narrow path. (fgets already exists in this file - the
+// map entry points at it.)
 i32 TRT_GUEST_ABI crt__wopen(const u16* path, i32 oflags, ...) {
   i32 pmode = 0;
   if (oflags & 0x0100) {
@@ -9100,11 +9100,6 @@ i32 TRT_GUEST_ABI crt__wopen(const u16* path, i32 oflags, ...) {
     return -1;
   }
   return slot;
-}
-char* TRT_GUEST_ABI crt_fgets(char* buf, i32 n, void* gf) {
-  FILE* osf = os_file_of(gf);
-  if (!osf || !buf || n <= 0) return nullptr;
-  return fgets(buf, (int)n, osf);
 }
 
 // ---------------------------------------------------------------- crt vfs bridge
