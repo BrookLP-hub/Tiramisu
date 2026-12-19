@@ -61,7 +61,7 @@ jobs:
           path: |
             ~/.cache/uwp-crossbuild
             ~/.cargo
-          key: uwp-sdk-22621-r3
+          key: uwp-sdk-22621-r4
 
       - name: Install xwin and splat the Windows SDK
         run: |
@@ -94,6 +94,29 @@ jobs:
             xvfb-run -a wine msiexec /i "$(winepath -w "$MONO_MSI")" /qn 2>&1 | tail -5 || true
           else
             echo "### KEIN wine-mono MSI gefunden - apt-Paketname pruefen!"
+          fi
+          # ISO-Route: Layout direkt aus der 10.0.22621.755-SDK-ISO befuellen (kein sdksetup, kein .NET)
+          # Der fwlink im Skript (2196241) meint exakt dieses SDK; die passende ISO ist fwlink 2196240.
+          WI="$HOME/.cache/uwp-crossbuild/work"
+          NEED_ISO=1
+          if [[ -d "$WI/layout/Installers" ]]; then
+            okq=1
+            for m in "Windows SDK for Windows Store Apps Tools-x86_en-us.msi" "Windows SDK for Windows Store Apps Headers-x86_en-us.msi" "Windows SDK for Windows Store Apps Contracts-x86_en-us.msi" "Windows SDK Facade Windows WinMD Versioned-x86_en-us.msi" "Universal CRT Headers Libraries and Sources-x86_en-us.msi"; do
+              [[ -f "$WI/layout/Installers/$m" ]] || okq=0
+            done
+            [[ "$okq" == "1" ]] && NEED_ISO=0
+          fi
+          if [[ "$NEED_ISO" == "1" ]]; then
+            echo "Layout fehlt/unvollstaendig - lade SDK-ISO (10.0.22621.755, ~1.3 GB)..."
+            curl -fSL -o /tmp/sdk.iso "https://go.microsoft.com/fwlink/p/?linkid=2196240" || echo "### WARNUNG: ISO-Download fehlgeschlagen (Exit $?)"
+            rm -rf "$WI/layout"
+            mkdir -p "$WI/layout"
+            7z x -y -o"$WI/layout" /tmp/sdk.iso "Installers" -r >/dev/null 2>&1 || 7z x -y -o"$WI/layout" /tmp/sdk.iso >/dev/null 2>&1 || echo "### WARNUNG: ISO-Extraktion fehlgeschlagen"
+            rm -f /tmp/sdk.iso
+            echo "--- Layout nach ISO-Befuellung: ---"
+            ls -la "$WI/layout/Installers" 2>&1 | head -30 || true
+          else
+            echo "Layout bereits vollstaendig im Cache - ISO nicht noetig"
           fi
           bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fix-header-case.sh" \
             "$HOME/.cache/uwp-crossbuild/xwin/sdk/include/cppwinrt/winrt" --canonical || true
