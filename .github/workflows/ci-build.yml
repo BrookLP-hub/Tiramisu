@@ -63,13 +63,20 @@ jobs:
           git clone --depth 1 https://github.com/gianlucamazza/uwp-crossbuild "$HOME/gow-uwp/ref/uwp-crossbuild"
           bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/check-deps.sh" || echo "check-deps reported gaps (expected on first pass)"
 
-      - name: Cache Windows SDK and crossbuild cache
+      - name: Cache xwin splat
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uwp-crossbuild/xwin
+          key: uwp-xwin-22621-r6
+
+      - name: Cache SDK extraction and layout
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/uwp-crossbuild
+            ~/.cache/uwp-crossbuild/sdk
+            ~/.cache/uwp-crossbuild/work/layout
             ~/.cargo
-          key: uwp-sdk-22621-r5
+          key: uwp-sdkext-22621-r6
 
       - name: Install xwin and splat the Windows SDK
         run: |
