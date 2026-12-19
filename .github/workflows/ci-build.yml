@@ -26,7 +26,7 @@ jobs:
             llvm-19 clang-19 lld-19 llvm-19-tools \
             wine64 osslsigncode openssl python3 python3-pip \
             autoconf automake libtool pkg-config bison flex \
-            cmake ninja-build libxml2-dev libssl-dev zip unzip git curl python3-pil mono-mcs mono-devel \
+            cmake ninja-build libxml2-dev libssl-dev zip unzip git curl python3-pil mono-mcs mono-devel p7zip-full winetricks cabextract \
             || true
           if ! command -v clang-19 >/dev/null; then
             curl -fsSL https://apt.llvm.org/llvm.sh | sudo bash -s -- 19
