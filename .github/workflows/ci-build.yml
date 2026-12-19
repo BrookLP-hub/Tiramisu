@@ -82,7 +82,7 @@ jobs:
             "$HOME/.cache/uwp-crossbuild/xwin/sdk/include/cppwinrt/winrt" --canonical || true
           UWP_SDK_URL="https://download.microsoft.com/download/3/6/3/36301F10-B142-46FA-BE8C-728ECFD62EA5/windowssdk/winsdksetup.exe" \
             xvfb-run -a bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fetch-sdk.sh" || \
-            { echo "=== fetch-sdk fehlgeschlagen, tatsaechlicher Layout-Inhalt: ==="; ls -la "$HOME/.cache/uwp-crossbuild/work/layout/Installers" || true; exit 1; }
+            { echo "=== fetch-sdk fehlgeschlagen, Diagnose: ==="; W="$HOME/.cache/uwp-crossbuild/work"; file "$W/sdksetup.exe" || true; ls -laR "$W/layout" 2>&1 | head -40 || true; echo "--- sdksetup manuell mit Wine-Fehlern: ---"; WINEDEBUG=-err+all xvfb-run -a wine "$W/sdksetup.exe" /quiet /layout "$(winepath -w "$W/layout-diag")" 2>&1 | tail -60; echo "--- manueller sdksetup Exit sichtbar oben ---"; exit 1; }
 
       - name: Cache Mono for UWP build
         uses: actions/cache@v4
