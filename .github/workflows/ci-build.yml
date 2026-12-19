@@ -59,7 +59,7 @@ jobs:
           path: |
             ~/.cache/uwp-crossbuild
             ~/.cargo
-          key: uwp-sdk-22621-r1
+          key: uwp-sdk-22621-r2
 
       - name: Install xwin and splat the Windows SDK
         run: |
@@ -75,7 +75,8 @@ jobs:
         run: |
           bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fix-header-case.sh" \
             "$HOME/.cache/uwp-crossbuild/xwin/sdk/include/cppwinrt/winrt" --canonical || true
-          xvfb-run -a bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fetch-sdk.sh"
+          UWP_SDK_URL="https://download.microsoft.com/download/3/6/3/36301F10-B142-46FA-BE8C-728ECFD62EA5/windowssdk/winsdksetup.exe" \
+            xvfb-run -a bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fetch-sdk.sh"
 
       - name: Cache Mono for UWP build
         uses: actions/cache@v4
@@ -138,6 +139,7 @@ jobs:
           find "logs/${{ github.run_id }}" -type f -name '*.txt' -exec sh -c 'tail -n 400 "$1" > "$1.t" && mv "$1.t" "$1"' _ {} \; || true
           echo "Run ${{ github.run_id }} (SHA ${{ github.sha }}) fehlgeschlagen - Log-Enden pro Schritt:" > "logs/${{ github.run_id }}/README.md"
           ls -la "logs/${{ github.run_id }}" >> "logs/${{ github.run_id }}/README.md" || true
+          ls -la "$HOME/.cache/uwp-crossbuild/work/layout/Installers" > "logs/${{ github.run_id }}/layout-Installers.txt" 2>&1 || true
           git add -A logs
           git commit -m "CI-Log Run ${{ github.run_id }}" || echo "nichts zu committen"
           git push origin ci-logs
