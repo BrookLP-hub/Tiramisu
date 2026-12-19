@@ -118,11 +118,13 @@ jobs:
           else
             echo "Layout bereits vollstaendig im Cache - ISO nicht noetig"
           fi
+          # stage-Reste entsorgen, solange das SDK noch nicht komplett extrahiert ist (msiexec Exit 91 bei verschmutztem TARGETDIR)
+          [[ -d "$HOME/.cache/uwp-crossbuild/sdk/Windows Kits/10/bin/10.0.22621.0" ]] || { rm -rf "$HOME/.cache/uwp-crossbuild/work/stage"; echo "stage-Verzeichnis entsorgt (SDK noch nicht komplett)"; }
           bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fix-header-case.sh" \
             "$HOME/.cache/uwp-crossbuild/xwin/sdk/include/cppwinrt/winrt" --canonical || true
           UWP_SDK_URL="https://download.microsoft.com/download/3/6/3/36301F10-B142-46FA-BE8C-728ECFD62EA5/windowssdk/winsdksetup.exe" \
             xvfb-run -a bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fetch-sdk.sh" || \
-            { echo "=== fetch-sdk fehlgeschlagen, Diagnose: ==="; W="$HOME/.cache/uwp-crossbuild/work"; file "$W/sdksetup.exe" || true; ls -laR "$W/layout" 2>&1 | head -40 || true; echo "--- sdksetup manuell mit Wine-Fehlern: ---"; WINEDEBUG=-err+all xvfb-run -a wine "$W/sdksetup.exe" /quiet /layout "$(winepath -w "$W/layout-diag")" 2>&1 | tail -60; echo "--- manueller sdksetup Exit sichtbar oben ---"; exit 1; }
+            { echo "=== fetch-sdk fehlgeschlagen, Diagnose: ==="; W="$HOME/.cache/uwp-crossbuild/work"; echo "--- MSIs im Layout: ---"; ls "$W/layout/Installers" 2>&1 | grep -i "\.msi" || echo "keine MSI-Dateien im Layout!"; echo "--- msiexec-Log-Enden: ---"; for f in "$W"/msiexec-*.log; do echo "== $f =="; tail -40 "$f" 2>&1; done; echo "--- stage-Reste: ---"; ls -la "$W/stage" 2>&1 | head -10 || true; exit 1; }
 
       - name: Cache Mono for UWP build
         uses: actions/cache@v4
