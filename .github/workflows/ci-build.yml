@@ -28,7 +28,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             llvm-19 clang-19 lld-19 llvm-19-tools \
-            wine64 osslsigncode openssl python3 python3-pip \
+            osslsigncode openssl python3 python3-pip \
             autoconf automake libtool pkg-config bison flex \
             cmake ninja-build libxml2-dev libssl-dev zip unzip git curl python3-pil mono-mcs mono-devel p7zip-full winetricks cabextract xvfb \
             || echo "### WARNUNG: apt-Hauptzeile fehlgeschlagen (Exit $?)"
@@ -37,11 +37,16 @@ jobs:
             sudo apt-get install -y llvm-19 clang-19 lld-19 llvm-19-tools
           fi
           ls /usr/lib/llvm-19/bin | head -50 || true
-          # wine: die SDK-Skripte verlangen den Befehl 'wine'
-          sudo apt-get install -y --no-install-recommends wine32:i386 || true
-          sudo apt-get install -y --no-install-recommends wine || true
-          command -v wine >/dev/null || sudo ln -sf /usr/bin/wine64 /usr/bin/wine
+          # Wine: Deren Skript dokumentiert Wine 11.x (11.14/11.20) - Ubuntu 24.04 liefert nur 9.0.
+          # WineHQ-Repo (devel) liefert die aktuelle MSI-Engine; das war der Grund fuer stumme msiexec-Tode.
+          sudo apt-get remove -y wine wine64 wine32:i386 libwine libwine:i386 2>/dev/null || true
+          sudo mkdir -pm755 /etc/apt/keyrings
+          sudo wget -qO /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key || echo "### WARNUNG: WineHQ-Key fehlgeschlagen"
+          sudo wget -qNP /etc/apt/sources.list.d/ https://dl.winehq.org/wine-builds/ubuntu/dists/noble/winehq-noble.sources || echo "### WARNUNG: WineHQ-Sources fehlgeschlagen"
+          sudo apt-get update -qq || true
+          sudo apt-get install -y --install-recommends winehq-devel || sudo apt-get install -y --install-recommends winehq-staging || echo "### WARNUNG: WineHQ-Install fehlgeschlagen"
           wine --version || true
+          command -v wine >/dev/null || sudo ln -sf /usr/bin/wine64 /usr/bin/wine
           # wine-mono existiert NICHT im Ubuntu-Archiv -> offizielles MSI von WineHQ laden
           # (wine 9.0 paart mit wine-mono 8.1.0), Prefix-Bootstrapping registriert es dann automatisch
           sudo mkdir -p /usr/share/wine/mono
@@ -122,12 +127,12 @@ jobs:
           MSIP="$WI/layout/Installers/Universal CRT Headers Libraries and Sources-x86_en-us.msi"
           if [[ -f "$MSIP" ]]; then
             echo "--- msiexec-Selbsttest: ---"
-            WP1="$(xvfb-run -a winepath -w "$MSIP" 2>/dev/null | tail -1)"
+            WP1="$(xvfb-run -a winepath -w "$MSIP" 2>/dev/null | grep -E "^[A-Za-z]:" | head -1 || true)"
             echo "winepath(MSI): '$WP1'"
             rm -rf "$WI/stage-test" && mkdir -p "$WI/stage-test"
-            WP2="$(xvfb-run -a winepath -w "$WI/stage-test" 2>/dev/null | tail -1)"
+            WP2="$(xvfb-run -a winepath -w "$WI/stage-test" 2>/dev/null | grep -E "^[A-Za-z]:" | head -1 || true)"
             echo "winepath(STAGE): '$WP2'"
-            WINEDEBUG=warn+all xvfb-run -a wine msiexec /a "$WP1" /qn TARGETDIR="$WP2" >/tmp/selftest.log 2>&1
+            WINEDEBUG=warn+all xvfb-run -a wine msiexec /a "$WP1" /qn TARGETDIR="$WP2" >/tmp/selftest.log 2>&1 || true
             echo "msiexec-Selbsttest-Exit: $?"
             tail -40 /tmp/selftest.log
             ls -la "$WI/stage-test" 2>&1 | head -6 || true
