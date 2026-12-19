@@ -47,6 +47,13 @@ jobs:
           sudo apt-get install -y --install-recommends winehq-devel || sudo apt-get install -y --install-recommends winehq-staging || echo "### WARNUNG: WineHQ-Install fehlgeschlagen"
           wine --version || true
           command -v wine >/dev/null || sudo ln -sf /usr/bin/wine64 /usr/bin/wine
+          # clang-cl: MSVC-Modus des clang-Treibers via argv0-Symlink (mono-uwp/eglib braucht ihn)
+          echo "--- llvm-19 bin (Diagnose): ---"
+          ls /usr/lib/llvm-19/bin/ 2>&1 | head -40 || true
+          CLANGBIN="$(command -v clang-19 || echo /usr/lib/llvm-19/bin/clang-19)"
+          command -v clang-cl >/dev/null || sudo ln -sf "$CLANGBIN" /usr/local/bin/clang-cl || true
+          command -v wine64 >/dev/null || sudo ln -sf "$(command -v wine)" /usr/local/bin/wine64 || true
+          command -v clang-cl >/dev/null && echo "clang-cl verfuegbar: $(command -v clang-cl)" || echo "### WARNUNG: clang-cl fehlt weiterhin!"
           # wine-mono absichtlich NICHT installiert: die ISO-Route umgeht den .NET-hungrigen sdksetup
           # komplett, msiexec ist nativ. (8.1.0 passte zu wine 9.0, nicht zu WineHQ 11/12 - Registrierung hing fest.)
 
