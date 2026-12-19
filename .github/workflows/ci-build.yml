@@ -54,7 +54,7 @@ jobs:
           path: |
             ~/.cache/uwp-crossbuild
             ~/.cargo
-          key: uwp-sdk-22621-r2
+          key: uwp-sdk-22621-r3
 
       - name: Install xwin and splat the Windows SDK
         run: |
@@ -68,6 +68,15 @@ jobs:
 
       - name: Fetch SDK tools and UCRT
         run: |
+          # Vergiftetes Teil-Layout aus dem Cache erkennen und entsorgen (vollstaendig oder gar nicht)
+          W="$HOME/.cache/uwp-crossbuild/work/layout/Installers"
+          if [[ -d "$W" ]]; then
+            ok=1
+            for m in "Windows SDK for Windows Store Apps Tools-x86_en-us.msi" "Windows SDK for Windows Store Apps Headers-x86_en-us.msi" "Windows SDK for Windows Store Apps Contracts-x86_en-us.msi" "Windows SDK Facade Windows WinMD Versioned-x86_en-us.msi" "Universal CRT Headers Libraries and Sources-x86_en-us.msi"; do
+              [[ -f "$W/$m" ]] || ok=0
+            done
+            if [[ "$ok" != "1" ]]; then rm -rf "$HOME/.cache/uwp-crossbuild/work/layout"; echo "unvollstaendiges Layout aus Cache entsorgt, wird neu geladen"; fi
+          fi
           bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fix-header-case.sh" \
             "$HOME/.cache/uwp-crossbuild/xwin/sdk/include/cppwinrt/winrt" --canonical || true
           UWP_SDK_URL="https://download.microsoft.com/download/3/6/3/36301F10-B142-46FA-BE8C-728ECFD62EA5/windowssdk/winsdksetup.exe" \
