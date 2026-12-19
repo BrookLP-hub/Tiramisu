@@ -30,7 +30,7 @@ jobs:
             llvm-19 clang-19 lld-19 llvm-19-tools \
             osslsigncode openssl python3 python3-pip \
             autoconf automake libtool pkg-config bison flex \
-            cmake ninja-build libxml2-dev libssl-dev zip unzip git curl python3-pil mono-mcs mono-devel mono-utils mono-complete p7zip-full winetricks cabextract xvfb \
+            cmake ninja-build libxml2-dev libssl-dev zip unzip git curl python3-pil mono-mcs mono-devel mono-utils mono-complete libsdl2-dev libgl1-mesa-dev libglu1-mesa-dev p7zip-full winetricks cabextract xvfb \
             || echo "### WARNUNG: apt-Hauptzeile fehlgeschlagen (Exit $?)"
           if ! command -v clang-19 >/dev/null; then
             curl -fsSL https://apt.llvm.org/llvm.sh | sudo bash -s -- 19
