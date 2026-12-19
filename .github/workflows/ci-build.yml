@@ -47,12 +47,8 @@ jobs:
           sudo apt-get install -y --install-recommends winehq-devel || sudo apt-get install -y --install-recommends winehq-staging || echo "### WARNUNG: WineHQ-Install fehlgeschlagen"
           wine --version || true
           command -v wine >/dev/null || sudo ln -sf /usr/bin/wine64 /usr/bin/wine
-          # wine-mono existiert NICHT im Ubuntu-Archiv -> offizielles MSI von WineHQ laden
-          # (wine 9.0 paart mit wine-mono 8.1.0), Prefix-Bootstrapping registriert es dann automatisch
-          sudo mkdir -p /usr/share/wine/mono
-          curl -fsSL -o /usr/share/wine/mono/wine-mono-x86.msi https://dl.winehq.org/wine/wine-mono/8.1.0/wine-mono-8.1.0-x86.msi \
-            || echo "### WARNUNG: wine-mono-MSI-Download fehlgeschlagen (Exit $?)"
-          ls -la /usr/share/wine/mono/ || true
+          # wine-mono absichtlich NICHT installiert: die ISO-Route umgeht den .NET-hungrigen sdksetup
+          # komplett, msiexec ist nativ. (8.1.0 passte zu wine 9.0, nicht zu WineHQ 11/12 - Registrierung hing fest.)
 
       - name: Clone uwp-crossbuild
         run: |
@@ -91,17 +87,6 @@ jobs:
               [[ -f "$W/$m" ]] || ok=0
             done
             if [[ "$ok" != "1" ]]; then rm -rf "$HOME/.cache/uwp-crossbuild/work/layout"; echo "unvollstaendiges Layout aus Cache entsorgt, wird neu geladen"; fi
-          fi
-          # Wine-Mono: .NET-Host fuer den sdksetup-Burn-Bundle sicherstellen (sichtbar machen und manuell registrieren)
-          echo "--- wine/mono-Diagnose: ---"
-          dpkg -l 2>/dev/null | grep -iE "wine|mono" | head -20 || true
-          ls -la /usr/share/wine/mono/ 2>&1 || echo "kein /usr/share/wine/mono vorhanden" || true
-          MONO_MSI="$(ls /usr/share/wine/mono/wine-mono-x86.msi 2>/dev/null | head -1)"
-          if [[ -n "$MONO_MSI" ]]; then
-            echo "wine-mono MSI gefunden, registriere manuell im Prefix: $MONO_MSI"
-            xvfb-run -a wine msiexec /i "$(winepath -w "$MONO_MSI")" /qn 2>&1 | tail -5 || true
-          else
-            echo "### KEIN wine-mono MSI gefunden - apt-Paketname pruefen!"
           fi
           # ISO-Route: Layout direkt aus der 10.0.22621.755-SDK-ISO befuellen (kein sdksetup, kein .NET)
           # Der fwlink im Skript (2196241) meint exakt dieses SDK; die passende ISO ist fwlink 2196240.
