@@ -20,6 +20,7 @@ jobs:
 
       - name: Install toolchain and build deps
         run: |
+          sudo dpkg --add-architecture i386 || true
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             llvm-19 clang-19 lld-19 llvm-19-tools \
@@ -32,6 +33,11 @@ jobs:
             sudo apt-get install -y llvm-19 clang-19 lld-19 llvm-19-tools
           fi
           ls /usr/lib/llvm-19/bin | head -50 || true
+          # wine: die SDK-Skripte verlangen den Befehl 'wine'
+          sudo apt-get install -y --no-install-recommends wine32:i386 || true
+          sudo apt-get install -y --no-install-recommends wine || true
+          command -v wine >/dev/null || sudo ln -sf /usr/bin/wine64 /usr/bin/wine
+          wine --version || true
 
       - name: Clone uwp-crossbuild
         run: |
