@@ -72,7 +72,7 @@ jobs:
         run: |
           bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fix-header-case.sh" \
             "$HOME/.cache/uwp-crossbuild/xwin/sdk/include/cppwinrt/winrt" --canonical || true
-          bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fetch-sdk.sh"
+          xvfb-run -a bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fetch-sdk.sh"
 
       - name: Cache Mono for UWP build
         uses: actions/cache@v4
@@ -110,7 +110,7 @@ jobs:
           lld-link --version 2>/dev/null || true
           wine64 --version 2>/dev/null || true
           echo '--- release build (skip gate, normal flavor only) ---'
-          SKIP_GATE=1 NO_SPOOF=1 TRT_JOBS=2 bash tools/release.sh out/release
+          SKIP_GATE=1 NO_SPOOF=1 TRT_JOBS=2 xvfb-run -a bash tools/release.sh out/release
 
       - name: Upload release artifacts
         if: always()
