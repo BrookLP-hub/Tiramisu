@@ -9073,6 +9073,40 @@ extern "C" int trt_bridge_register_msvcp80(void) {
   return 0;
 }
 
+// ---------------------------------------------------------------- crt vfs bridge helpers
+// .237: the two file-family symbols jli.dll imports that had no bridge
+// implementation yet. _wopen mirrors crt__open (Wine _open/_sopen_dispatch
+// port) with a wide->narrow path; fgets reads through the slot's host FILE*
+// exactly like crt_fgetc does.
+i32 TRT_GUEST_ABI crt__wopen(const u16* path, i32 oflags, ...) {
+  i32 pmode = 0;
+  if (oflags & 0x0100) {
+    ms_va_list ap;
+    ms_va_start(ap, oflags);
+    pmode = ms_va_arg(ap, i32);
+    ms_va_end(ap);
+  }
+  if (!path) { set_errno_from_host(EINVAL); return -1; }
+  char narrow[1024];
+  u16_to_ascii(path, narrow, sizeof(narrow));
+  i32 tmode = 0x8000;
+  int err = 0;
+  const int hfd = trt_crt_open_vfs_fd(narrow, oflags, pmode, &tmode, &err);
+  if (hfd < 0) { set_errno_from_host(err ? err : ENOENT); return -1; }
+  const int slot = alloc_file_slot(nullptr, hfd, tmode);
+  if (slot < 0) {
+    trt_crt_close_host(nullptr, hfd, nullptr);
+    set_errno_from_host(EMFILE);
+    return -1;
+  }
+  return slot;
+}
+char* TRT_GUEST_ABI crt_fgets(char* buf, i32 n, void* gf) {
+  FILE* osf = os_file_of(gf);
+  if (!osf || !buf || n <= 0) return nullptr;
+  return fgets(buf, (int)n, osf);
+}
+
 // ---------------------------------------------------------------- crt vfs bridge
 // .236 CRT/VFS bridge. Guest modules that bind the REAL ucrtbase (route
 // TRT_ROUTE_SYSTEM) — e.g. a JDK launcher validating its JDK through
@@ -9103,21 +9137,68 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
     return nullptr;
   struct Ent { const char* n; void* f; };
   static const Ent k_map[] = {
+      // fopen family
       {"fopen", (void*)&crt_fopen},
       {"fopen_s", (void*)&crt_fopen_s},
       {"_wfopen", (void*)&crt__wfopen},
       {"_wfopen_s", (void*)&crt__wfopen_s},
+      // access / stat family (narrow + wide)
       {"_access", (void*)&crt__access},
       {"_waccess", (void*)&crt__waccess},
+      {"_stat", (void*)&crt__stat},
+      {"_stat64", (void*)&crt__stat64},
+      {"_stat64i32", (void*)&crt__stat64i32},
       {"_wstat", (void*)&crt__wstat},
       {"_wstat64", (void*)&crt__wstat64},
       {"_wstat64i32", (void*)&crt__wstat64i32},
+      {"_fstat", (void*)&crt__fstat},
+      {"_fstat64", (void*)&crt__fstat64},
+      // Win32-handle file family (jli's JDK validation probes)
+      {"_open", (void*)&crt__open},
+      {"_wopen", (void*)&crt__wopen},
+      {"_close", (void*)&crt__close},
+      {"_read", (void*)&crt__read},
+      {"_write", (void*)&crt__write},
+      {"_lseeki64", (void*)&crt__lseeki64},
+      {"_telli64", (void*)&crt__telli64},
+      {"_setmode", (void*)&crt__setmode},
+      {"_dup", (void*)&crt__dup},
+      {"_chsize", (void*)&crt__chsize},
+      {"_filelengthi64", (void*)&crt__filelengthi64},
+      // FILE* family (must match bridge fopen: a bridge FILE* must never
+      // reach the real ucrtbase, and a real FILE* must never reach the
+      // bridge - same-TU consistency by construction)
+      {"fclose", (void*)&crt_fclose},
+      {"fread", (void*)&crt_fread},
+      {"fwrite", (void*)&crt_fwrite},
+      {"fflush", (void*)&crt_fflush},
+      {"feof", (void*)&crt_feof},
+      {"ferror", (void*)&crt_ferror},
+      {"fseek", (void*)&crt_fseek},
+      {"ftell", (void*)&crt_ftell},
+      {"_fseeki64", (void*)&crt__fseeki64},
+      {"_ftelli64", (void*)&crt__ftelli64},
+      {"rewind", (void*)&crt_rewind},
+      {"fgetpos", (void*)&crt_fgetpos},
+      {"fsetpos", (void*)&crt_fsetpos},
+      {"fgetc", (void*)&crt_fgetc},
+      {"getc", (void*)&crt_getc},
+      {"fputc", (void*)&crt_fputc},
+      {"putc", (void*)&crt_putc},
+      {"fgets", (void*)&crt_fgets},
+      {"fputs", (void*)&crt_fputs},
+      {"ungetc", (void*)&crt_ungetc},
+      {"_fileno", (void*)&crt__fileno},
+      {"remove", (void*)&crt_remove},
+      // directory / path family (wide)
       {"_wchdir", (void*)&crt__wchdir},
       {"_wgetcwd", (void*)&crt__wgetcwd},
       {"_wmkdir", (void*)&crt__wmkdir},
       {"_wrmdir", (void*)&crt__wrmdir},
       {"_wrename", (void*)&crt__wrename},
       {"_wfullpath", (void*)&crt__wfullpath},
+      // deliberately NOT overridden: printf family + __acrt_iob_func stay
+      // real - they form a self-consistent pair over the real stderr/stdout
   };
   for (const Ent& e : k_map)
     if (strcmp(sym, e.n) == 0) return e.f;
