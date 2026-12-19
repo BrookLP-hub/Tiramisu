@@ -66,7 +66,7 @@ jobs:
           path: |
             ~/.cache/uwp-crossbuild
             ~/.cargo
-          key: uwp-sdk-22621-r4
+          key: uwp-sdk-22621-r5
 
       - name: Install xwin and splat the Windows SDK
         run: |
@@ -77,6 +77,9 @@ jobs:
               --cache-dir "$HOME/.cache/uwp-crossbuild/xwin-download" \
               splat --output "$HOME/.cache/uwp-crossbuild/xwin"
           fi
+          # Roh-Downloads nach dem Splat entsorgen: redundant und treiben den Cache ueber das 10-GB-Limit (Save wird dann still uebersprungen)
+          rm -rf "$HOME/.cache/uwp-crossbuild/xwin-download"
+          du -sh "$HOME/.cache/uwp-crossbuild" ~/.cargo 2>/dev/null || true
 
       - name: Fetch SDK tools and UCRT
         run: |
