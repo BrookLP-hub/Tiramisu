@@ -41,11 +41,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends wine || true
           command -v wine >/dev/null || sudo ln -sf /usr/bin/wine64 /usr/bin/wine
           wine --version || true
-          # Headless: Windows-Installer wollen ein GUI -> virtueller X-Server via xvfb-Wrapper
-          printf '%s\n' '#!/usr/bin/env bash' 'exec xvfb-run -a /usr/bin/wine "$@"' | sudo tee /usr/local/bin/wine > /dev/null
-          sudo chmod +x /usr/local/bin/wine
-          for w in msiexec wineboot regedit; do printf '%s\n' '#!/usr/bin/env bash' "exec xvfb-run -a /usr/bin/wine $w \"\$@\"" | sudo tee /usr/local/bin/$w > /dev/null; sudo chmod +x /usr/local/bin/$w; done
-          ls -l /usr/local/bin/wine /usr/local/bin/msiexec || true
 
       - name: Clone uwp-crossbuild
         run: |
