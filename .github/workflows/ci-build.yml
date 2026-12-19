@@ -5,6 +5,9 @@ on:
     branches: [agent/ci-baseline, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -111,6 +114,33 @@ jobs:
           wine64 --version 2>/dev/null || true
           echo '--- release build (skip gate, normal flavor only) ---'
           SKIP_GATE=1 NO_SPOOF=1 TRT_JOBS=2 xvfb-run -a bash tools/release.sh out/release
+
+      - name: Job-Log fuer den Agent auf ci-logs-Branch pushen
+        if: failure()
+        run: |
+          set -euo pipefail
+          REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          rm -rf /tmp/ci-logrepo
+          git clone --depth 1 "$REPO_URL" /tmp/ci-logrepo
+          cd /tmp/ci-logrepo
+          if git fetch --depth 1 origin ci-logs 2>/dev/null; then
+            git checkout -B ci-logs origin/ci-logs
+          else
+            git checkout --orphan ci-logs
+            git rm -rf --quiet . 2>/dev/null || true
+          fi
+          git config user.name "ci-log-bot"
+          git config user.email "ci-log-bot@users.noreply.github.com"
+          mkdir -p "logs/${{ github.run_id }}"
+          curl -sSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -o /tmp/logs.zip \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/logs" || true
+          unzip -o -q /tmp/logs.zip -d "logs/${{ github.run_id }}" || true
+          find "logs/${{ github.run_id }}" -type f -name '*.txt' -exec sh -c 'tail -n 400 "$1" > "$1.t" && mv "$1.t" "$1"' _ {} \; || true
+          echo "Run ${{ github.run_id }} (SHA ${{ github.sha }}) fehlgeschlagen - Log-Enden pro Schritt:" > "logs/${{ github.run_id }}/README.md"
+          ls -la "logs/${{ github.run_id }}" >> "logs/${{ github.run_id }}/README.md" || true
+          git add -A logs
+          git commit -m "CI-Log Run ${{ github.run_id }}" || echo "nichts zu committen"
+          git push origin ci-logs
 
       - name: Upload release artifacts
         if: always()
