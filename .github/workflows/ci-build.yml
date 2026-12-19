@@ -26,7 +26,7 @@ jobs:
             llvm-19 clang-19 lld-19 llvm-19-tools \
             wine64 osslsigncode openssl python3 python3-pip \
             autoconf automake libtool pkg-config bison flex \
-            cmake ninja-build libxml2-dev libssl-dev zip unzip git curl \
+            cmake ninja-build libxml2-dev libssl-dev zip unzip git curl python3-pil mono-mcs mono-devel \
             || true
           if ! command -v clang-19 >/dev/null; then
             curl -fsSL https://apt.llvm.org/llvm.sh | sudo bash -s -- 19
@@ -74,8 +74,10 @@ jobs:
         with:
           path: |
             third_party/mono-uwp
+            third_party/fna/out
+            third_party/mono-bridges
             ~/.cache/tiramisu-mono
-          key: mono-uwp-r1
+          key: mono-uwp-r2
 
       - name: Build makemsix (msix-packaging)
         run: |
@@ -88,6 +90,11 @@ jobs:
             sudo find /tmp/msix/build -type f -name 'makemsix' -executable -exec cp {} /usr/local/bin/ \; || true
             makemsix --help || true
           }
+
+      - name: Build FNA managed stack
+        run: |
+          export PATH="/usr/lib/llvm-19/bin:$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+          bash third_party/build-fna-stack.sh
 
       - name: Build Tiramisu release artifacts
         run: |
