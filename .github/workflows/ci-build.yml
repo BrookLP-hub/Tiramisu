@@ -201,6 +201,8 @@ jobs:
           find /tmp/gameinput-pkg -type f -iname "*.h" -exec cp {} third_party/gameinput/include/ \; || true
           echo "--- GameInput-Header: ---"
           ls -la third_party/gameinput/include/ || true
+          # Git hat beim Commit von build-host.sh das Ausfuehrbar-Bit verloren (100644 statt 100755)
+          chmod +x tools/*.sh third_party/*.sh 2>/dev/null || true
           SKIP_GATE=1 NO_SPOOF=1 TRT_JOBS=2 xvfb-run -a bash tools/release.sh out/release
 
       - name: Job-Log fuer den Agent auf ci-logs-Branch pushen
