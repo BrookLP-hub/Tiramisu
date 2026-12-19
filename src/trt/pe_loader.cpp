@@ -1073,6 +1073,13 @@ static int map_pe_for_dll(const trt_backend* be, const trt_resolver* rs,
           return ieq_ci(base, "unityplayer.dll") || ieq_ci(base, "unityplayer");
         };
         void* fn = rs->resolve(rs->user, mod_name, sym_name, ordinal);
+        // .236 CRT/VFS bridge: rebind VFS-file-family CRT imports onto the
+        // VFS-aware msvcrt-bridge implementations (see bridge_msvcrt.cpp),
+        // so a guest binding the real ucrtbase still sees Z:\ / D:\ paths.
+        if (fn && sym_name) {
+          void* vfs_fn = trt_crt_vfs_override(mod_name, sym_name);
+          if (vfs_fn) fn = vfs_fn;
+        }
         if (!fn && !strict && !trt_runtime_depot_has_source(mod_name) &&
             !is_non_synthesizable_engine_mod(mod_name)) {
           // Universal Dynamic API Blanket: synthesize fail-visible adaptive thunk

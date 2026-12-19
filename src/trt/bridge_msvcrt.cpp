@@ -9072,3 +9072,55 @@ extern "C" int trt_bridge_register_msvcp80(void) {
                       (int)(sizeof(k_msvcp80_fns) / sizeof(k_msvcp80_fns[0])));
   return 0;
 }
+
+// ---------------------------------------------------------------- crt vfs bridge
+// .236 CRT/VFS bridge. Guest modules that bind the REAL ucrtbase (route
+// TRT_ROUTE_SYSTEM) — e.g. a JDK launcher validating its JDK through
+// fopen/_waccess — cannot see the guest VFS: the real CRT resolves paths in
+// the sandbox-blind package filesystem, so Z:\ probes fail and the launcher
+// exits before the JVM loads. The PE loader asks this hook after each import
+// resolves: for CRT file-path symbols we return the VFS-aware implementation
+// from this file, and the IAT slot is bound to it instead of the real answer.
+// Only symbols with a real implementation above are overridden; every other
+// CRT import keeps the real ucrtbase binding, so no title regresses — the
+// sandbox-blind real CRT can only be improved on exactly these paths.
+void* trt_crt_vfs_override(const char* module, const char* sym) {
+  if (!module || !sym || !*sym) return nullptr;
+  const char* base = module;
+  for (const char* p = module; *p; ++p)
+    if (*p == '/' || *p == '\\') base = p + 1;
+  auto ieq = [](const char* a, const char* b) -> bool {
+    while (*a && *b) {
+      char ca = (*a >= 'A' && *a <= 'Z') ? (char)(*a - 'A' + 'a') : *a;
+      char cb = (*b >= 'A' && *b <= 'Z') ? (char)(*b - 'A' + 'a') : *b;
+      if (ca != cb) return false;
+      ++a; ++b;
+    }
+    return *a == *b;
+  };
+  if (!ieq(base, "ucrtbase.dll") && !ieq(base, "ucrtbase") &&
+      strncmp(base, "api-ms-win-crt-", 15) != 0)
+    return nullptr;
+  struct Ent { const char* n; void* f; };
+  static const Ent k_map[] = {
+      {"fopen", (void*)&crt_fopen},
+      {"fopen_s", (void*)&crt_fopen_s},
+      {"_wfopen", (void*)&crt__wfopen},
+      {"_wfopen_s", (void*)&crt__wfopen_s},
+      {"_access", (void*)&crt__access},
+      {"_waccess", (void*)&crt__waccess},
+      {"_wstat", (void*)&crt__wstat},
+      {"_wstat64", (void*)&crt__wstat64},
+      {"_wstat64i32", (void*)&crt__wstat64i32},
+      {"_wchdir", (void*)&crt__wchdir},
+      {"_wgetcwd", (void*)&crt__wgetcwd},
+      {"_wmkdir", (void*)&crt__wmkdir},
+      {"_wrmdir", (void*)&crt__wrmdir},
+      {"_wrename", (void*)&crt__wrename},
+      {"_wfullpath", (void*)&crt__wfullpath},
+  };
+  for (const Ent& e : k_map)
+    if (strcmp(sym, e.n) == 0) return e.f;
+  return nullptr;
+}
+

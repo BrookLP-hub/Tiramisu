@@ -323,6 +323,13 @@ void trt_modules_register_defaults(void);
 void trt_bridge_boot(const trt_backend* be);
 int trt_bridge_register_kernel32(void);
 void trt_bridge_new_thread_id(u32 id);
+// CRT/VFS bridge (bridge_msvcrt.cpp): given a module name and a symbol,
+// returns the VFS-aware implementation for CRT file-path functions
+// (fopen/_waccess/_wstat64/...), or nullptr when the import keeps its real
+// binding. Used by the PE loader to rebind guest CRT file-path imports so
+// the guest VFS (Z:\, D:\, save overlay) stays visible to guest CRT calls.
+void* trt_crt_vfs_override(const char* module, const char* sym);
+
 void trt_vfs_mount(const char* drive_prefix, const char* host_path);
 // Translate a mounted host path back to its Windows guest path.
 int trt_vfs_host_to_guest(const char* host_path, char* out, size_t out_cap);
