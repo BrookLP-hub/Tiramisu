@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build:
@@ -80,7 +81,7 @@ jobs:
           bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fix-header-case.sh" \
             "$HOME/.cache/uwp-crossbuild/xwin/sdk/include/cppwinrt/winrt" --canonical || true
           UWP_SDK_URL="https://download.microsoft.com/download/3/6/3/36301F10-B142-46FA-BE8C-728ECFD62EA5/windowssdk/winsdksetup.exe" \
-            xvfb-run -a bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fetch-sdk.sh"
+            xvfb-run -a bash "$HOME/gow-uwp/ref/uwp-crossbuild/scripts/fetch-sdk.sh" || { echo "=== fetch-sdk fehlgeschlagen, tatsaechlicher Layout-Inhalt: ==="; ls -la "$HOME/.cache/uwp-crossbuild/work/layout/Installers" || true; exit 1; }
 
       - name: Cache Mono for UWP build
         uses: actions/cache@v4
@@ -116,34 +117,34 @@ jobs:
           echo '--- versions ---'
           clang-cl --version 2>/dev/null || true
           lld-link --version 2>/dev/null || true
-          wine64 --version 2>/dev/null || true
-          echo '--- release build (skip gate, normal flavor only) ---'
-          SKIP_GATE=1 NO_SPOOF=1 TRT_JOBS=2 xvfb-run -a bash tools/release.sh out/release
-
-      - name: Job-Log fuer den Agent auf ci-logs-Branch pushen
+          wine64 --version 2>/dev/nul      - name: Job-Log fuer den Agent auf ci-logs-Branch pushen
         if: failure()
+        continue-on-error: true
         run: |
-          set -euo pipefail
           REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           rm -rf /tmp/ci-logrepo
-          git clone --depth 1 "$REPO_URL" /tmp/ci-logrepo
+          git clone --depth 1 "$REPO_URL" /tmp/ci-logrepo || exit 0
           cd /tmp/ci-logrepo
           if git fetch --depth 1 origin ci-logs 2>/dev/null; then
             git checkout -B ci-logs origin/ci-logs
           else
-            git checkout --orphan ci-logs
+            git checkout --orphan ci-logs || true
             git rm -rf --quiet . 2>/dev/null || true
           fi
-          git config user.name "ci-log-bot"
-          git config user.email "ci-log-bot@users.noreply.github.com"
+          git config user.name "ci-log-bot" || true
+          git config user.email "ci-log-bot@users.noreply.github.com" || true
           mkdir -p "logs/${{ github.run_id }}"
+          ls -la "$HOME/.cache/uwp-crossbuild/work/layout/Installers" > "logs/${{ github.run_id }}/layout-Installers.txt" 2>&1 || true
+          cat "$HOME/.cache/uwp-crossbuild/work/msiexec-"*.log >> "logs/${{ github.run_id }}/layout-Installers.txt" 2>&1 || true
           curl -sSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -o /tmp/logs.zip \
             "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/logs" || true
-          unzip -o -q /tmp/logs.zip -d "logs/${{ github.run_id }}" || true
-          find "logs/${{ github.run_id }}" -type f -name '*.txt' -exec sh -c 'tail -n 400 "$1" > "$1.t" && mv "$1.t" "$1"' _ {} \; || true
-          echo "Run ${{ github.run_id }} (SHA ${{ github.sha }}) fehlgeschlagen - Log-Enden pro Schritt:" > "logs/${{ github.run_id }}/README.md"
-          ls -la "logs/${{ github.run_id }}" >> "logs/${{ github.run_id }}/README.md" || true
-          ls -la "$HOME/.cache/uwp-crossbuild/work/layout/Installers" > "logs/${{ github.run_id }}/layout-Installers.txt" 2>&1 || true
+          unzip -o -q /tmp/logs.zip -d "logs/${{ github.run_id }}" || echo "logs.zip nicht entpackbar" >> "logs/${{ github.run_id }}/layout-Installers.txt"
+          find "logs/${{ github.run_id }}" -type f -name '*.txt' -size +200k -exec sh -c 'tail -n 400 "$1" > "$1.t" && mv "$1.t" "$1"' _ {} \; || true
+          echo "Run ${{ github.run_id }} (SHA ${{ github.sha }}) fehlgeschlagen" > "logs/${{ github.run_id }}/README.md" || true
+          git add -A logs || true
+          git commit -m "CI-Log Run ${{ github.run_id }}" || true
+          git push origin ci-logs || echo "push fehlgeschlagen" >&2
+llers.txt" 2>&1 || true
           git add -A logs
           git commit -m "CI-Log Run ${{ github.run_id }}" || echo "nichts zu committen"
           git push origin ci-logs
