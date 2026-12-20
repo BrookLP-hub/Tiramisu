@@ -66,6 +66,15 @@ form a self-consistent pair over the real stderr/stdout).
 ```
 FIRST CHANCE EXCEPTION: code=0xc0000005 addr=000001C7A569D0FD
 GPRs: rip=1c7a569d0fd rsp=119d3ff000 rax=48 rcx=401 rdx=839b680
+
+Note the faulting register state: rcx = 0x401 = 1025 — the guest's static TLS
+index for jvm.dll (trt: "tls block size=352 index=1025"). The faulting
+instruction is the static-TLS read chain: [__tls_index=1025] -> gs:[0x58]
+slots -> slots[1025] -> TLS block -> field. The value that surfaces where a
+pointer is expected is 0x48 (72). We also confirmed the engine's two TLS
+surfaces in the crash-report TLS line (active/guest/proc_heap all guest-
+consistent), so the fault is squarely in the static-TLS template chain on
+this thread, not in the bridge's dynamic TlsAlloc area (teb+0x1480).
   THREAD: tid=3996
   FRAME 0: jvm.dll+0x4dd0fd
   FRAME 1: jvm.dll+0x99d53f
