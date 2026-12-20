@@ -6902,11 +6902,20 @@ static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
                (unsigned long long)ep->ContextRecord->Rdx);
       fputs(gprs, fp);
       fprintf(fp, "  THREAD: tid=%lu\n", (unsigned long)::GetCurrentThreadId());
-      if (::GetCurrentThreadId() == g_guest_tid) {
+      {
+        // .239: print the TLS state for EVERY faulting thread - JVM worker
+        // faults need it as much as the main guest thread. active == guest
+        // => the per-thread slots array was installed; active == native_saved
+        // => a native-TLS swap leaked and the guest ran on the OS array;
+        // anything else => a third array (shared TEB inline area) was live.
         void* const active_tls = reinterpret_cast<void*>(__readgsqword(0x58));
-        void* const guest_tls = trt_guest_tls_array();
-        fprintf(fp, "  TLS: active=%p guest=%p proc_heap=%p\n",
-                active_tls, guest_tls, ::GetProcessHeap());
+        void* guest_tls = nullptr;
+        int guest_cap = 0;
+        trt_guest_tls_state(&guest_tls, &guest_cap);
+        void* const native_saved = trt_guest_tls_native_saved();
+        fprintf(fp, "  TLS: active=%p guest=%p cap=%d native_saved=%p main_thread=%d proc_heap=%p\n",
+                active_tls, guest_tls, guest_cap, native_saved,
+                (int)(::GetCurrentThreadId() == g_guest_tid), ::GetProcessHeap());
       }
 
       DWORD64 frames[20]{};

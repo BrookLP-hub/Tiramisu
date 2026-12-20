@@ -1282,6 +1282,9 @@ namespace {
 thread_local void** g_saved_native_tls = nullptr;
 }  // namespace
 
+// .239 diagnostic: the native TLS array saved by trt_call_guest_img.
+void* trt_guest_tls_native_saved(void) { return g_saved_native_tls; }
+
 void trt_restore_native_tls(void) {
   if (!g_saved_native_tls) return;
   auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(

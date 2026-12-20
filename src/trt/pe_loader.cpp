@@ -270,6 +270,14 @@ void** trt_guest_tls_array(void) {
   return t_tls_state.slots;
 }
 
+// .239 diagnostic: expose this thread's guest TLS state for the crash
+// reporter (JVM worker faults print it too, not just the main guest thread).
+void trt_guest_tls_state(void** out_slots, int* out_cap) {
+  sync_thread_tls_state();
+  if (out_slots) *out_slots = t_tls_state.slots;
+  if (out_cap) *out_cap = (int)t_tls_state.cap;
+}
+
 #if defined(_WIN32)
 static void bind_native_module_tls(HMODULE module, void** native, void** guest) {
   if (!module) return;
