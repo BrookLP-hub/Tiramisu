@@ -1,5 +1,7 @@
 name: CI MSIX Build (agent baseline)
 
+# Build-Trigger 20.12.: 0.2.54.4 (Fix 37, TLS-Diagnose-Build) - Workflows waren deaktiviert, der Fix-37-Push hatte nicht gezuendet
+
 on:
   push:
     branches: [agent/ci-baseline, master]
