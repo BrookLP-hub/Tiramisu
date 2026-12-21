@@ -2384,6 +2384,48 @@ i32 TRT_GUEST_ABI crt_fprintf(void* gf, const char* fmt, ...) {
   return n;
 }
 
+// .267 FIX 62: Die UL-Dateiausgabe des JVM schreibt jede Zeile ueber
+// jio_fprintf -> jio_vfprintf (jvm.cpp:2707) -> libc vfprintf per IAT.
+// Die printf-Familie war in trt_crt_vfs_override bewusst ECHT gelassen
+// - die echte vfprintf lehnt den BRIDGE-FILE* (48-Byte-Fake-Struktur
+// aus open_vfs_file) aber STILL ab: Die 23:24-Runde bewies, dass
+// jvm-exceptions.log UND jvm-real.log vom JVM GEOEFFNET wurden (beide
+// Dateien frisch erzeugt, Open via ueberbruecktem fopen OK), jede
+// UL-Zeile aber im echten vfprintf verloren ging (beide 0 Bytes).
+// Slot-bewusstes Routing: Bridge-FILE* -> Bridge-Formatierung +
+// Slot-Write (wie es fopen verspricht), ECHTER FILE* -> echte CRT
+// (Verhalten fuer echte stdout/stderr unveraendert, __acrt_iob_func
+// bleibt echt).
+static void trt_vfs_printf_routed_note() {
+  static std::atomic<bool> noted{false};
+  if (!noted.exchange(true)) {
+    trt_core_log("crt: vfprintf/fprintf on bridge FILE* routed to bridge slot (FIX 62)");
+  }
+}
+i32 TRT_GUEST_ABI crt_vfprintf_vfs(void* gf, const char* fmt, const u64* va) {
+  int slot = -1;
+  os_file_of(gf, &slot);
+  if (slot >= 0) {
+    trt_vfs_printf_routed_note();
+    return crt_vfprintf(gf, fmt, va);
+  }
+  return vfprintf((FILE*)gf, fmt, (va_list)va);
+}
+i32 TRT_GUEST_ABI crt_fprintf_vfs(void* gf, const char* fmt, ...) {
+  ms_va_list ap;
+  ms_va_start(ap, fmt);
+  int slot = -1;
+  os_file_of(gf, &slot);
+  i32 r;
+  if (slot >= 0) {
+    trt_vfs_printf_routed_note();
+    r = crt_vfprintf(gf, fmt, (const u64*)ap);
+  } else {
+    r = vfprintf((FILE*)gf, fmt, (va_list)ap);
+  }
+  ms_va_end(ap);
+  return r;
+}
 // ---------- wide formatters + sprintf / sscanf ----------------------------
 template <typename NextU64>
 int format_ms_ws_impl(u16* out, size_t cap, const u16* wfmt, NextU64 next_u64) {
@@ -9213,9 +9255,15 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       {"_wrmdir", (void*)&crt__wrmdir},
       {"_wrename", (void*)&crt__wrename},
       {"_wfullpath", (void*)&crt__wfullpath},
-      // deliberately NOT overridden: printf family + __acrt_iob_func stay
-      // real - they form a self-consistent pair over the real stderr/stdout
-  };
+      // .267 FIX 62: printf family jetzt SLOT-BEWUSST ueberbrueckt (war
+      // bewusst echt gelassen): jio_vfprintf des JVM ruft vfprintf mit
+      // dem BRIDGE-FILE* aus dem ueberbrueckten fopen - die echte CRT
+      // lehnt die Fake-Struktur still ab (UL-Dateien geoeffnet, aber
+      // 0 Bytes). Bridge-FILE* -> Bridge, echter FILE* -> echte CRT;
+      // __acrt_iob_func bleibt echt (paart weiter mit echten std-Streams).
+      {"vfprintf", (void*)&crt_vfprintf_vfs},
+      {"fprintf", (void*)&crt_fprintf_vfs},
+   };
   for (const Ent& e : k_map)
     if (strcmp(sym, e.n) == 0) return e.f;
   return nullptr;
