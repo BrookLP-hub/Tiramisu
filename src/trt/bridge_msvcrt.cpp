@@ -47,6 +47,7 @@ extern "C" void trt_mem_budget_discharge_va(u64 bytes);
 extern "C" void* TRT_STDCALL trt_EncodePointer(void* p);
 extern "C" u64 TRT_STDCALL trt_CreateThread(void* attrs, void* stack_size, void* routine,
                                             void* param, u32 flags, u32* tid);
+extern "C" u32 TRT_STDCALL trt_ExitThread(u32 code);
 extern "C" int TRT_STDCALL trt_CloseHandle(void* handle);
 extern "C" int TRT_STDCALL trt_QueryPerformanceCounter(i64* out);
 extern "C" int TRT_STDCALL trt_QueryPerformanceFrequency(i64* out);
@@ -491,14 +492,25 @@ void TRT_GUEST_ABI crt__assert(const char* expr, const char* file, u32 line) {
 u64 TRT_GUEST_ABI crt__beginthreadex(void* security, u32 stack_size,
                                      void* start_addr, void* arglist,
                                      u32 initflag, u32* thrdaddr) {
-  auto fn = (pfn_CreateThread)k32_sym("CreateThread");
-  if (!fn) { set_errno_from_host(EAGAIN); return 0; }
-  return (u64)(uintptr_t)fn(security, (u64)stack_size, start_addr, arglist,
-                            initflag, thrdaddr);
+  // .241: route through the BRIDGE's trt_CreateThread, never k32_sym.
+  // k32_sym resolves the REAL kernel32 CreateThread, so threads spawned
+  // via _beginthreadex (jvm.dll statically links its CRT and creates all
+  // HotSpot threads this way) ran as RAW OS threads: no trampoline, no
+  // guest TLS sync, native ThreadLocalStoragePointer in gs:[0x58]. Their
+  // first static TLS read (index 1025) went off the small native array
+  // -> the jvm.dll+0x4dd116 OOB fault (.240 crash log: active=native,
+  // guest=0 cap=0 epoch=0 inited=0, and no trampoline line in
+  // tiramisu.log for the faulting tid).
+  return trt_CreateThread(security, (void*)(uintptr_t)(u64)stack_size,
+                          start_addr, arglist, initflag, thrdaddr);
 }
 
 void TRT_GUEST_ABI crt__endthreadex(u32 retval) {
-  if (auto fn = (pfn_ExitThread)k32_sym("ExitThread")) fn(retval);
+  // .241: the bridge's ExitThread path (marks the sync object, restores
+  // the native TEB TLS pointer before ::ExitThread) instead of the raw
+  // k32_sym ExitThread, which would skip thread-exit bookkeeping and
+  // leave a swapped guest TLS array for ntdll's thread teardown.
+  trt_ExitThread(retval);
 }
 
 // ---------- _setjmp / longjmp (Win64 ABI) ---------------------------------
