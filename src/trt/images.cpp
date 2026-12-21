@@ -1309,11 +1309,15 @@ extern "C" void trt_leave_native_tls(void** saved_guest) {
   auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
       __readgsqword(0x30) + 0x58);
   void** const cur_native = *teb_tls_slot;
-  if (cur_native && cur_native != saved_guest) {
+  // .240: the array saved at enter can be retired by a grow that ran during
+  // the native call (mid-guest sync). Re-acquire the thread's CURRENT guest
+  // array instead of restoring a stale one.
+  void** const guest_now = trt_guest_tls_array();
+  if (cur_native && cur_native != guest_now) {
     g_saved_native_tls = cur_native;
-    trt_guest_tls_bind_host_slots(cur_native, saved_guest);
+    trt_guest_tls_bind_host_slots(cur_native, guest_now);
   }
-  *teb_tls_slot = saved_guest;
+  *teb_tls_slot = guest_now ? guest_now : saved_guest;
 }
 #else
 void trt_restore_native_tls(void) {}

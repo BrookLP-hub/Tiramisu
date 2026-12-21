@@ -191,12 +191,29 @@ static void sync_thread_tls_state() {
   if (!ts.slots || target_cap > ts.cap) {
     void** next = (void**)calloc(target_cap, sizeof(void*));
     if (!next) return;
-    if (ts.slots) {
-      memcpy(next, ts.slots, ts.cap * sizeof(void*));
-      ts.retired_arrays.push_back(ts.slots);
+    void** retired = ts.slots;
+    if (retired) {
+      memcpy(next, retired, ts.cap * sizeof(void*));
+      ts.retired_arrays.push_back(retired);
     }
     ts.slots = next;
     ts.cap = target_cap;
+#if defined(_WIN32)
+    // .240: a mid-guest sync (trt_TlsGetValue / trt_TlsSetValue bridges,
+    // guest TLS registration through a bridged LoadLibrary) can retire the
+    // very array this thread's REAL TEB points at. On Xbox the guest runs
+    // on the OS TEB with a swapped ThreadLocalStoragePointer; the synthetic
+    // ts.teb write below does not help it, and the guest would keep reading
+    // the retired (possibly undersized) array -> OOB at high TLS indices.
+    // Re-point the real TEB so the live pointer always tracks ts.slots.
+    {
+      auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
+          __readgsqword(0x30) + 0x58);
+      if (retired && *teb_tls_slot == (void*)retired) {
+        *teb_tls_slot = (void*)next;
+      }
+    }
+#endif
   }
 
   for (; ts.revoked_templates_seen < g_revoked_tls_templates.size();
@@ -276,6 +293,19 @@ void trt_guest_tls_state(void** out_slots, int* out_cap) {
   sync_thread_tls_state();
   if (out_slots) *out_slots = t_tls_state.slots;
   if (out_cap) *out_cap = (int)t_tls_state.cap;
+}
+
+// .240 diagnostic: pure observer for the crash reporter. The .239 getter
+// synced (and could GROW) the very state it reported, so `active` (read
+// before) and `guest`/`cap` (printed after) were different moments in time;
+// a grow inside the handler could even retire the faulting array. This one
+// performs no sync and no allocation.
+void trt_guest_tls_state_snapshot(void** out_slots, size_t* out_cap,
+                                  u32* out_epoch, int* out_teb_inited) {
+  if (out_slots) *out_slots = t_tls_state.slots;
+  if (out_cap) *out_cap = t_tls_state.cap;
+  if (out_epoch) *out_epoch = t_tls_state.epoch;
+  if (out_teb_inited) *out_teb_inited = t_tls_state.teb_inited ? 1 : 0;
 }
 
 #if defined(_WIN32)

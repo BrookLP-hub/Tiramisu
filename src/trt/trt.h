@@ -111,6 +111,10 @@ void  trt_guest_tls_sync_thread(void);
 void** trt_guest_tls_array(void);
 // .239 diagnostics: per-thread guest TLS state + saved native array
 void  trt_guest_tls_state(void** out_slots, int* out_cap);
+// .240 diagnostics: non-mutating snapshot (no sync, no grow) of this
+// thread's guest TLS state, incl. the epoch it last fully synced at.
+void  trt_guest_tls_state_snapshot(void** out_slots, size_t* out_cap,
+                                   u32* out_epoch, int* out_teb_inited);
 void* trt_guest_tls_native_saved(void);
 void  trt_guest_tls_bind_host_slots(void** host_tls, void** guest_tls);
 void  trt_restore_native_tls(void);

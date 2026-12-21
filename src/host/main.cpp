@@ -6903,18 +6903,27 @@ static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
       fputs(gprs, fp);
       fprintf(fp, "  THREAD: tid=%lu\n", (unsigned long)::GetCurrentThreadId());
       {
-        // .239: print the TLS state for EVERY faulting thread - JVM worker
-        // faults need it as much as the main guest thread. active == guest
-        // => the per-thread slots array was installed; active == native_saved
-        // => a native-TLS swap leaked and the guest ran on the OS array;
-        // anything else => a third array (shared TEB inline area) was live.
+        // .240: print the TLS state for EVERY faulting thread as ONE
+        // consistent snapshot. The .239 getter synced (and could grow) the
+        // state between reading `active` and printing `guest`/`cap`, so the
+        // line mixed pre- and post-mutation values. Pure observer now:
+        // active == guest => the per-thread slots array was installed;
+        // active == native_saved => a native-TLS swap leaked and the guest
+        // ran on the OS array; anything else => the live pointer diverged
+        // from ts.slots (retired array / foreign allocation). epoch is the
+        // epoch this thread last fully synced at; epoch != current global
+        // epoch => a sync was pending at fault time.
         void* const active_tls = reinterpret_cast<void*>(__readgsqword(0x58));
         void* guest_tls = nullptr;
-        int guest_cap = 0;
-        trt_guest_tls_state(&guest_tls, &guest_cap);
+        size_t guest_cap = 0;
+        u32 guest_epoch = 0;
+        int guest_inited = 0;
+        trt_guest_tls_state_snapshot(&guest_tls, &guest_cap, &guest_epoch,
+                                     &guest_inited);
         void* const native_saved = trt_guest_tls_native_saved();
-        fprintf(fp, "  TLS: active=%p guest=%p cap=%d native_saved=%p main_thread=%d proc_heap=%p\n",
-                active_tls, guest_tls, guest_cap, native_saved,
+        fprintf(fp, "  TLS: active=%p guest=%p cap=%llu epoch=%u inited=%d native_saved=%p main_thread=%d proc_heap=%p\n",
+                active_tls, guest_tls, (unsigned long long)guest_cap,
+                guest_epoch, guest_inited, native_saved,
                 (int)(::GetCurrentThreadId() == g_guest_tid), ::GetProcessHeap());
       }
 
