@@ -207,36 +207,6 @@ jobs:
           chmod +x tools/*.sh third_party/*.sh 2>/dev/null || true
           SKIP_GATE=1 NO_SPOOF=1 TRT_JOBS=2 xvfb-run -a bash tools/release.sh out/release
 
-      - name: Job-Log fuer den Agent auf ci-logs-Branch pushen
-        if: failure()
-        continue-on-error: true
-        run: |
-          REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
-          rm -rf /tmp/ci-logrepo
-          git clone --depth 1 "$REPO_URL" /tmp/ci-logrepo || exit 0
-          cd /tmp/ci-logrepo
-          if git fetch --depth 1 origin +ci-logs:refs/remotes/origin/ci-logs 2>/dev/null; then
-            git checkout -B ci-logs refs/remotes/origin/ci-logs
-          elif git fetch --depth 1 origin ci-logs 2>/dev/null; then
-            git checkout -B ci-logs FETCH_HEAD
-          else
-            git checkout --orphan ci-logs || true
-            git rm -rf --quiet . 2>/dev/null || true
-          fi
-          git config user.name "ci-log-bot" || true
-          git config user.email "ci-log-bot@users.noreply.github.com" || true
-          mkdir -p "logs/${{ github.run_id }}"
-          ls -la "$HOME/.cache/uwp-crossbuild/work/layout/Installers" > "logs/${{ github.run_id }}/layout-Installers.txt" 2>&1 || true
-          cat "$HOME/.cache/uwp-crossbuild/work/msiexec-"*.log >> "logs/${{ github.run_id }}/layout-Installers.txt" 2>&1 || true
-          curl -sSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -o /tmp/logs.zip \
-            "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/logs" || true
-          unzip -o -q /tmp/logs.zip -d "logs/${{ github.run_id }}" || echo "logs.zip nicht entpackbar" >> "logs/${{ github.run_id }}/layout-Installers.txt"
-          find "logs/${{ github.run_id }}" -type f -name '*.txt' -size +200k -exec sh -c 'tail -n 400 "$1" > "$1.t" && mv "$1.t" "$1"' _ {} \; || true
-          echo "Run ${{ github.run_id }} (SHA ${{ github.sha }}) fehlgeschlagen" > "logs/${{ github.run_id }}/README.md" || true
-          git add -A logs || true
-          git commit -m "CI-Log Run ${{ github.run_id }}" || true
-          git push origin ci-logs || echo "push fehlgeschlagen" >&2
-
       - name: Upload release artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -317,11 +287,51 @@ jobs:
           git config user.name "ci-log-bot"
           git config user.email "ci-log-bot@users.noreply.github.com"
           mkdir -p maps
-          ls -la out/release/layout/tiramisu.map
-          cp out/release/layout/tiramisu.map "maps/tiramisu-${{ github.sha }}.map"
+          # .253 FIX 51: nach cd /tmp/ci-maprepo (Push-Klon) zeigte der relative
+          # Pfad in den KLON, nicht in den Job-Workspace. Der .16-Lauf bewies es
+          # (ls/cp exit 2), obwohl build-host.sh die Map per /MAP:$out/layout/
+          # tiramisu.map erzeugt und der Release-Schritt sie als Asset hochlud -
+          # derselbe Fehler machte .14 noch still. Quelle jetzt absolut.
+          MAP_SRC="$GITHUB_WORKSPACE/out/release/layout/tiramisu.map"
+          ls -la "$MAP_SRC"
+          cp "$MAP_SRC" "maps/tiramisu-${{ github.sha }}.map"
           grep -E '^00000001800(2d|2e|2f)|^00000001803[56]|^000000018069|^00000001806a|^00000001806b|^00000001803a|^0000000180ab' \
             "maps/tiramisu-${{ github.sha }}.map" > "maps/dispatch-symbols-${{ github.sha }}.txt" || true
           wc -c maps/*
           git add -A maps
           git commit -m "Symbol-Map ${{ github.sha }}"
           git push origin ci-logs
+
+      - name: Job-Log fuer den Agent auf ci-logs-Branch pushen
+        if: failure()
+        continue-on-error: true
+        run: |
+          # .253 FIX 51: dieser Schritt steht jetzt am ENDE des Jobs. if: failure()
+          # wird zur Laufzeit des Schritts bewertet: an der alten Position (nach
+          # dem Build) wurde er bei Spaet-Fehlern (Release-/Map-Push) bereits
+          # uebersprungen - der .16-Lauf blieb rot OHNE Job-Logs auf ci-logs.
+          REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          rm -rf /tmp/ci-logrepo
+          git clone --depth 1 "$REPO_URL" /tmp/ci-logrepo || exit 0
+          cd /tmp/ci-logrepo
+          if git fetch --depth 1 origin +ci-logs:refs/remotes/origin/ci-logs 2>/dev/null; then
+            git checkout -B ci-logs refs/remotes/origin/ci-logs
+          elif git fetch --depth 1 origin ci-logs 2>/dev/null; then
+            git checkout -B ci-logs FETCH_HEAD
+          else
+            git checkout --orphan ci-logs || true
+            git rm -rf --quiet . 2>/dev/null || true
+          fi
+          git config user.name "ci-log-bot" || true
+          git config user.email "ci-log-bot@users.noreply.github.com" || true
+          mkdir -p "logs/${{ github.run_id }}"
+          ls -la "$HOME/.cache/uwp-crossbuild/work/layout/Installers" > "logs/${{ github.run_id }}/layout-Installers.txt" 2>&1 || true
+          cat "$HOME/.cache/uwp-crossbuild/work/msiexec-"*.log >> "logs/${{ github.run_id }}/layout-Installers.txt" 2>&1 || true
+          curl -sSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -o /tmp/logs.zip \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/logs" || true
+          unzip -o -q /tmp/logs.zip -d "logs/${{ github.run_id }}" || echo "logs.zip nicht entpackbar" >> "logs/${{ github.run_id }}/layout-Installers.txt"
+          find "logs/${{ github.run_id }}" -type f -name '*.txt' -size +200k -exec sh -c 'tail -n 400 "$1" > "$1.t" && mv "$1.t" "$1"' _ {} \; || true
+          echo "Run ${{ github.run_id }} (SHA ${{ github.sha }}) fehlgeschlagen" > "logs/${{ github.run_id }}/README.md" || true
+          git add -A logs || true
+          git commit -m "CI-Log Run ${{ github.run_id }}" || true
+          git push origin ci-logs || echo "push fehlgeschlagen" >&2
