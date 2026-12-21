@@ -244,3 +244,28 @@ jobs:
             out/release/
             out/obj/test.log
           if-no-files-found: warn
+
+      - name: Build als GitHub-Release publizieren (Autoloop-Download ohne Token)
+        if: success()
+        run: |
+          # Der Homedroid laedt den neuesten gruenen Build ohne Credentials:
+          # GitHub-Artifacts brauchen einen Token, Release-Assets sind oeffentlich.
+          VER="$(grep -oP 'Version="\K[0-9.]+' package/AppxManifest.xml | head -1)"
+          if [[ -z "$VER" ]]; then echo "Version nicht gefunden - Release-Schritt abgebrochen"; exit 1; fi
+          TAG="v${VER}"
+          echo "Version: $VER -> Release-Tag $TAG"
+          ls -la out/release/ || true
+          export GH_TOKEN="${{ secrets.GITHUB_TOKEN }}"
+          REPO="${{ github.repository }}"
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "${{ github.sha }}" --repo "$REPO" \
+              --title "Tiramisu $VER" --prerelease \
+              --notes "Automatischer CI-Build von ${{ github.sha }} (agent/ci-baseline). Assets: Tiramisu.msix (per Pusher-Web-UI inkl. dev.cer installieren - SAME-VERSION-REDEPLOY VERBOTEN, Version steht im Dateinamen-Tag)."
+          fi
+          for a in $(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' 2>/dev/null); do
+            gh release delete-asset "$TAG" "$a" --repo "$REPO" --yes || true
+          done
+          cd out/release
+          gh release upload "$TAG" Tiramisu.msix dev.cer SHA256SUMS RELEASE.txt --repo "$REPO" --clobber \
+            || gh release upload "$TAG" ./* --repo "$REPO" --clobber || true
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | .name + " (" + (.size|tostring) + " bytes)"'
