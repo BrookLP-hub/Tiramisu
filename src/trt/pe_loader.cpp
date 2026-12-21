@@ -344,9 +344,22 @@ static void sync_thread_tls_state() {
     // the retired (possibly undersized) array -> OOB at high TLS indices.
     // Re-point the real TEB so the live pointer always tracks ts.slots.
     {
+      // .257 FIX 54: the re-point MUST also fire on FIRST materialization
+      // (fresh guest threads: win_thread_trampoline -> trt_guest_tls_sync_
+      // thread -> here). Until now only the retirement case (retired !=
+      // null) re-pointed the REAL TEB; a new thread's ThreadLocalStorage-
+      // Pointer stayed OS-native (a small native array), so the guest's
+      // first gs:[0x58]->array[1025] read ran OOB into garbage -> 0xc0000005
+      // fault LOOP in jvm.dll's DLL_THREAD_ATTACH path (+0xa7f494,
+      // rdx=0x401=slot index 1025, tid=4984, rounds 18:07/18:22 UTC).
+      // The launch-time swap covers only the main thread; bridge-created
+      // threads never passed through it. Point the live TEB at the guest
+      // array whenever it differs - the invariant the .240 comment states
+      // ("the live pointer always tracks ts.slots") but only enforced
+      // for retirements.
       auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
           __readgsqword(0x30) + 0x58);
-      if (retired && *teb_tls_slot == retired) {
+      if (*teb_tls_slot != next) {
         *teb_tls_slot = next;
       }
     }
