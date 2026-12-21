@@ -1334,25 +1334,38 @@ extern "C" void trt_leave_native_tls(void** saved_guest) {
 // still holds the foreign array (the faulting sequence loaded it from
 // gs:[0x58]) so the restarted instruction reads the guest array.
 extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
+  // .244 FIX 42: NO thread_local reads here - t_tls_state and
+  // g_saved_native_tls are reached through TEB+0x58, the very pointer
+  // under repair; the .243 snapshot guard ran blind through the corrupted
+  // TEB (inited=0/guest=0 in the .243 crash log) and declined every repair.
+  // TLS-free sources only: GetCurrentThreadId (syscall), the global
+  // tid->slots registry maintained by the sync, the faulting CONTEXT, and
+  // the guest image ranges. bind_host_slots is deliberately NOT called:
+  // it walks the module list under the loader lock - fatal inside a
+  // first-chance handler if the corruption came from the loader itself.
+  const unsigned long tid = (unsigned long)::GetCurrentThreadId();
   auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
       __readgsqword(0x30) + 0x58);
   void** const active = *teb_tls_slot;
   if (!active) return 0;
-  void* guest = nullptr;
-  size_t cap = 0;
-  u32 epoch = 0;
-  int inited = 0;
-  trt_guest_tls_state_snapshot(&guest, &cap, &epoch, &inited);
-  if (!guest || !inited) return 0;
-  auto** const guest_arr = reinterpret_cast<void**>(guest);
-  if (active == guest_arr) return 0;
-  void** const native_saved = reinterpret_cast<void**>(g_saved_native_tls);
-  if (active == native_saved) return 0;
+  void** const guest_arr = trt_tls_registry_slots(tid);
+  if (!guest_arr) return 0;            // thread never materialized guest TLS
+  if (active == guest_arr) return 0;   // healthy
+  // Only repair faults INSIDE guest images: a host-context fault with the
+  // native array live must not be re-pointed at the guest array.
+  const u64 pc = ctx ? (u64)ctx->Rip : 0;
+  bool in_guest = false;
+  const int img_count = trt_images_count();
+  for (int i = 0; i < img_count; ++i) {
+    const trt_image* img = trt_images_nth(i);
+    if (!img || !img->base) continue;
+    const u64 lo = (u64)(uintptr_t)img->base;
+    if (pc >= lo && pc < lo + img->size_of_image) { in_guest = true; break; }
+  }
+  if (!in_guest) return 0;
   static unsigned s_repairs = 0;
   if (s_repairs >= 64) return 0;  // never loop forever on a bad case
   ++s_repairs;
-  trt_guest_tls_bind_host_slots(active, guest_arr);
-  g_saved_native_tls = active;  // the OS retired the previous native array
   *teb_tls_slot = guest_arr;
   unsigned regs_fixed = 0;
   if (ctx) {
@@ -1373,9 +1386,9 @@ extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
   char rl[288];
   snprintf(rl, sizeof(rl),
            "tlsfix: FOREIGN ThreadLocalStoragePointer repaired: active=%p -> guest=%p"
-           " (native_saved=%p cap=%llu epoch=%u foreign_region=%llu bytes, %u GPR(s) re-pointed, repair#%u)",
-           (void*)active, guest, (void*)native_saved,
-           (unsigned long long)cap, epoch, foreign_bytes, regs_fixed, s_repairs);
+           " (tid=%lu foreign_region=%llu bytes, %u GPR(s) re-pointed, repair#%u)",
+           (void*)active, (void*)guest_arr, tid, foreign_bytes, regs_fixed,
+           s_repairs);
   trt_core_log(rl);
   return 1;
 }

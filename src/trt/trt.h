@@ -117,6 +117,10 @@ void  trt_guest_tls_state_snapshot(void** out_slots, size_t* out_cap,
                                    u32* out_epoch, int* out_teb_inited);
 void* trt_guest_tls_native_saved(void);
 void  trt_guest_tls_bind_host_slots(void** host_tls, void** guest_tls);
+// .244 FIX 42: TLS-free lookup of a thread's CURRENT guest TLS array
+// (global registry maintained by the per-thread sync; lets the
+// first-chance repair work while TEB+0x58 itself is corrupted).
+void** trt_tls_registry_slots(unsigned long tid);
 void  trt_restore_native_tls(void);
 
 // Map a PE64 from a file image. Read-only view of [file, file+file_size).

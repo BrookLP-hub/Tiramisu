@@ -95,6 +95,23 @@ static std::atomic<u32> g_tls_epoch{1};
 static std::vector<tls_template> g_tls_templates;
 static std::vector<u32> g_revoked_tls_templates;
 
+// .244 FIX 42: global, TLS-free registry thread-id -> that thread's CURRENT
+// guest TLS array. The first-chance repair (images.cpp) must not read
+// thread_local state: those reads go through TEB+0x58, exactly the pointer
+// the repair exists to fix (.243's snapshot guard ran blind through the
+// corrupted TEB - inited=0/guest=0 in the .243 crash log - and declined).
+static std::mutex g_tls_registry_mu;
+struct TlsArrayRegistryEntry { unsigned long tid; void** slots; };
+static TlsArrayRegistryEntry g_tls_registry[64] = {};
+
+extern "C" void** trt_tls_registry_slots(unsigned long tid) {
+  std::lock_guard<std::mutex> lk(g_tls_registry_mu);
+  for (TlsArrayRegistryEntry& e : g_tls_registry) {
+    if (e.tid == tid && e.slots) return e.slots;
+  }
+  return nullptr;
+}
+
 struct ThreadTlsState {
   size_t revoked_templates_seen = 0;
   alignas(16) u8 teb[0x2000]{};
@@ -198,6 +215,24 @@ static void sync_thread_tls_state() {
     }
     ts.slots = next;
     ts.cap = target_cap;
+#if defined(_WIN32)
+    {
+      // .244 FIX 42: keep the TLS-free tid->slots registry current so the
+      // first-chance repair can find this thread's guest array WITHOUT
+      // reading thread_local state. Updated only on materialize/grow (rare).
+      const unsigned long reg_tid = (unsigned long)::GetCurrentThreadId();
+      std::lock_guard<std::mutex> rl(g_tls_registry_mu);
+      bool placed = false;
+      for (TlsArrayRegistryEntry& e : g_tls_registry) {
+        if (e.tid == reg_tid) { e.slots = next; placed = true; break; }
+      }
+      if (!placed) {
+        for (TlsArrayRegistryEntry& e : g_tls_registry) {
+          if (!e.slots) { e.tid = reg_tid; e.slots = next; placed = true; break; }
+        }
+      }
+    }
+#endif
 #if defined(_WIN32)
     // .240: a mid-guest sync (trt_TlsGetValue / trt_TlsSetValue bridges,
     // guest TLS registration through a bridged LoadLibrary) can retire the
