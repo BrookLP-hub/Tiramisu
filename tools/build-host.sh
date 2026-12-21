@@ -148,6 +148,7 @@ UWP_OBJ_DIR="$out/obj" "$CB/scripts/build.sh" --uwp \
   --link-arg /STACK:0x800000 \
   --link-arg /BASE:0x180000000 \
   --link-arg "/DEF:$PWD/third_party/mono-bridges/host-bridges.def" \
+  --link-arg "/MAP:$out/layout/tiramisu.map" \
   -- /MT /O2 /EHsc /DNDEBUG /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN \
      /D_CRT_SECURE_NO_WARNINGS /DWINRT_NOCRASH_ON_UNHANDLED \
      /DTIRAMISU_UWP_HOST \

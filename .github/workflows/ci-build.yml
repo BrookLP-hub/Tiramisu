@@ -255,6 +255,10 @@ jobs:
           TAG="v${VER}"
           echo "Version: $VER -> Release-Tag $TAG"
           ls -la out/release/ || true
+          # .249 FIX 47: linker symbol map as diagnostic asset (RVA -> symbol
+          # offline; the shim fault at tiramisu.exe+0x35d993 stays nameless
+          # without it - no PDBs on the console).
+          cp out/release/layout/tiramisu.map out/release/tiramisu.map 2>/dev/null || echo "WARNUNG: tiramisu.map fehlt im Layout" >&2
           export GH_TOKEN="${{ secrets.GITHUB_TOKEN }}"
           REPO="${{ github.repository }}"
           if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
@@ -275,7 +279,32 @@ jobs:
             echo "### Benannter Upload fehlgeschlagen (Exit $?), versuche Globs..."
             gh release upload "$TAG" ./*.msix ./*.cer SHA256SUMS RELEASE.txt --repo "$REPO" --clobber
           fi
+          gh release upload "$TAG" tiramisu.map --repo "$REPO" --clobber || echo "tiramisu.map nicht hochgeladen (fehlend)" >&2
           echo "--- Release-Assets nach dem Upload: ---"
           gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | .name + " (" + (.size|tostring) + " bytes)"'
           ASSET_COUNT="$(gh release view "$TAG" --repo "$REPO" --json assets --jq '(.assets | length)' 2>/dev/null || echo 0)"
           if [[ "$ASSET_COUNT" -lt 3 ]]; then echo "### FEHLER: nur $ASSET_COUNT Assets am Release - Upload schlug fehl"; exit 1; fi
+
+      - name: Symbol-Map (tiramisu.map) fuer Agent auf ci-logs pushen
+        if: success()
+        continue-on-error: true
+        run: |
+          # .249 FIX 47: Release-Assets sind fuer den Agenten nicht per
+          # get_file_contents lesbar - der ci-logs-Branch schon.
+          REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          rm -rf /tmp/ci-maprepo
+          git clone --depth 1 "$REPO_URL" /tmp/ci-maprepo || exit 0
+          cd /tmp/ci-maprepo
+          if git fetch --depth 1 origin ci-logs 2>/dev/null; then
+            git checkout -B ci-logs origin/ci-logs
+          else
+            git checkout --orphan ci-logs || true
+            git rm -rf --quiet . 2>/dev/null || true
+          fi
+          git config user.name "ci-log-bot" || true
+          git config user.email "ci-log-bot@users.noreply.github.com" || true
+          mkdir -p maps
+          cp out/release/layout/tiramisu.map "maps/tiramisu-${{ github.sha }}.map" || exit 0
+          git add -A maps || true
+          git commit -m "Symbol-Map ${{ github.sha }}" || true
+          git push origin ci-logs || echo "map-push fehlgeschlagen" >&2

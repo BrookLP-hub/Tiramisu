@@ -6910,15 +6910,22 @@ static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
     recording.clear(std::memory_order_release);
     return EXCEPTION_CONTINUE_SEARCH;
   }
-  // .245 FIX 43: the repair above declined (TEB already healthy) - dump the
-  // TLS arrays' slot 1025 so the log names the stale cached array's content.
-  trt_tls_dump_slot("guest-av", ep->ContextRecord);
-
   std::string crash_path = g_local_state.empty() ? "tiramisu_startup_crash.log"
                                                  : (g_local_state + "\\tiramisu_startup_crash.log");
   FILE* fp = fopen(crash_path.c_str(), logged_n == 0 ? "w" : "a");
   if (fp) {
+    // .249 FIX 47: header FIRST and flushed immediately - the .12/.13
+    // sessions proved whole entries silently vanish when the fault's
+    // host-copy AV lands inside this writer (a nested exception preempts
+    // the fclose and the buffered entry dies with it: tlsdiag ran, yet
+    // neither the file entry nor the crashlog line appeared).
     fputs(buf, fp);
+    fflush(fp);
+  }
+  // .245 FIX 43: the repair above declined (TEB already healthy) - dump the
+  // TLS arrays' slot 1025 so the log names the stale cached array's content.
+  trt_tls_dump_slot("guest-av", ep->ContextRecord);
+  if (fp) {
     if (ep->ContextRecord) {
       char gprs[256];
       snprintf(gprs, sizeof(gprs),

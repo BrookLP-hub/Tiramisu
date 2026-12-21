@@ -231,7 +231,12 @@ static void tls_arm_watchpoint() {
   const u64 want_dr0 = __readgsqword(0x30) + 0x58;
   // Dr7: L0 enable, LE, RW0=01 (write), LEN0=11 (8 bytes) -> 0xD0101
   const DWORD want_dr7 = (1u << 0) | (1u << 8) | (1u << 16) | (3u << 18);
-  if (dctx.Dr0 == want_dr0 && dctx.Dr7 == want_dr7) {
+  // .249 FIX 47: Dr7 bit 10 is reserved and reads back as 1 on real
+  // hardware. The .13 round read Dr7=0xD0501 (= 0xD0101|0x400) for a
+  // watchpoint that had been armed all along; the unmasked compare
+  // RE-ARMED on every thread/epoch change and drowned the real signal.
+  // Compare only the meaningful bits (L0, LE, RW0, LEN0).
+  if (dctx.Dr0 == want_dr0 && (dctx.Dr7 & 0xD0101u) == 0xD0101u) {
     if (!t_wp_armed_logged) {
       char lbuf[80];
       snprintf(lbuf, sizeof(lbuf), "tlsflip: watchpoint armed tid=%lu",
