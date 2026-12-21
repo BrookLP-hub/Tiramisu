@@ -123,6 +123,10 @@ void  trt_guest_tls_bind_host_slots(void** host_tls, void** guest_tls);
 void** trt_tls_registry_slots(unsigned long tid);
 // .246 FIX 44: owning thread of a TLS array (0 = unknown/foreign).
 unsigned long trt_tls_registry_owner(void** arr);
+// .247 FIX 45: hardware write-watchpoint trap on TEB+0x58. Returns 1 when
+// the trap was handled (guest-TLS thread: legit write kept, foreign flip
+// reverted + logged), 0 when this thread is not a guest-TLS thread.
+int trt_tls_flip_trap(void* writer_pc);
 void  trt_restore_native_tls(void);
 
 // Map a PE64 from a file image. Read-only view of [file, file+file_size).

@@ -212,6 +212,26 @@ static void sync_thread_tls_state() {
     *(u64*)(ts.teb + 0x48) = (u64)trt_GetCurrentThreadId();  // ClientId.UniqueThread
     *(u64*)(ts.teb + 0x60) = (u64)(uintptr_t)(shared + 0x2000);  // PEB
     ts.teb_inited = true;
+#if defined(_WIN32)
+    {
+      // .247 FIX 45: arm a hardware WRITE-watchpoint on the REAL TEB's
+      // ThreadLocalStoragePointer. The OS loader can silently replace it
+      // with a small foreign array mid-guest-run; guest reads/writes
+      // through that array are MAPPED (heap) and corrupt state without
+      // ever faulting (the .243-.246 saga: lost JVM TLS writes, garbage
+      // in nonvolatile registers). The first-chance handler sees the
+      // WRITE itself, reverts the foreign pointer and names the writer.
+      CONTEXT dctx{};
+      dctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+      HANDLE self = ::GetCurrentThread();
+      if (::GetThreadContext(self, &dctx)) {
+        dctx.Dr0 = __readgsqword(0x30) + 0x58;
+        // Dr7: L0 enable, LE, RW0=01 (write), LEN0=11 (8 bytes) -> 0xD0101
+        dctx.Dr7 = (1u << 0) | (1u << 8) | (1u << 16) | (3u << 18);
+        ::SetThreadContext(self, &dctx);
+      }
+    }
+#endif
   }
 
   std::lock_guard<std::mutex> lk(g_teb_mu);

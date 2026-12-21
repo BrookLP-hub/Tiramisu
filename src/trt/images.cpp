@@ -1394,6 +1394,56 @@ extern "C" void trt_tls_dump_slot(const char* tag, CONTEXT* ctx) {
   }
 }
 
+extern "C" int trt_tls_flip_trap(void* writer_pc) {
+  // .247 FIX 45: runs from the first-chance VEH on the hardware write-
+  // watchpoint on TEB+0x58 (armed per guest thread, pe_loader sync). The
+  // trap fires ON the write: a legit trt write (host-exe writer, or a
+  // write of the thread's registry array) is kept as-is; a FOREIGN
+  // write (OS loader TLS expansion) is reverted IMMEDIATELY so not a
+  // single guest instruction can read or write through the small OS
+  // array. This closes the class the fault-triggered repairs could
+  // never close: mapped OOB accesses through the foreign array corrupt
+  // silently and their damage surfaces later, far from the cause.
+  const unsigned long tid = (unsigned long)::GetCurrentThreadId();
+  void** const guest_arr = trt_tls_registry_slots(tid);
+  if (!guest_arr) return 0;  // not a guest-TLS thread: not our trap
+  auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
+      __readgsqword(0x30) + 0x58);
+  void** const active = *teb_tls_slot;
+  if (active == guest_arr) return 1;  // legit write (to the guest array)
+  static u64 s_host_lo = 0, s_host_hi = 0;
+  if (!s_host_lo) {
+    HMODULE hm = ::GetModuleHandleW(nullptr);
+    if (hm) {
+      const u8* base = reinterpret_cast<const u8*>(hm);
+      const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+      if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+        const auto* nth = reinterpret_cast<const IMAGE_NT_HEADERS*>(
+            base + dos->e_lfanew);
+        s_host_lo = (u64)(uintptr_t)base;
+        s_host_hi = s_host_lo + nth->OptionalHeader.SizeOfImage;
+      }
+    }
+  }
+  const u64 pc = (u64)(uintptr_t)writer_pc;
+  if (s_host_lo && pc >= s_host_lo && pc < s_host_hi) {
+    // trt's own restore (img exit / native swap): keep semantics.
+    return 1;
+  }
+  *teb_tls_slot = guest_arr;  // revert the foreign flip before it bites
+  static unsigned s_flips = 0;
+  ++s_flips;
+  if (s_flips <= 64) {
+    char rl[224];
+    snprintf(rl, sizeof(rl),
+             "tlsflip: FOREIGN write to ThreadLocalStoragePointer reverted:"
+             " writer_pc=%p value=%p -> guest=%p (tid=%lu flip#%u)",
+             writer_pc, (void*)active, (void*)guest_arr, tid, s_flips);
+    trt_core_log(rl);
+  }
+  return 1;
+}
+
 extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
   // .244 FIX 42: NO thread_local reads here - t_tls_state and
   // g_saved_native_tls are reached through TEB+0x58, the very pointer

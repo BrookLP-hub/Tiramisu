@@ -6831,6 +6831,8 @@ struct tiramisu_host
 extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx);
 // .245 FIX 43: TLS-array forensics for faults the repair cannot see.
 extern "C" void trt_tls_dump_slot(const char* tag, CONTEXT* ctx);
+// .247 FIX 45: hardware write-watchpoint trap on TEB+0x58.
+extern "C" int trt_tls_flip_trap(void* writer_pc);
 
 // Startup crash guard: top-level Vectored Exception Handler that captures any
 // fault before or during window/Direct3D initialization and writes a post-mortem
@@ -6838,6 +6840,15 @@ extern "C" void trt_tls_dump_slot(const char* tag, CONTEXT* ctx);
 static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
   if (!ep || !ep->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
   const DWORD code = ep->ExceptionRecord->ExceptionCode;
+  // .247 FIX 45: the TEB+0x58 write-watchpoint (pe_loader arms Dr0 per
+  // guest thread) traps the OS flipping the TLS array ON the write.
+  // Handle it first: revert foreign flips before a single guest
+  // instruction can run through the small foreign array.
+  if (code == STATUS_SINGLE_STEP &&
+      trt_tls_flip_trap((void*)(ep->ContextRecord ? ep->ContextRecord->Rip : 0))) {
+    if (ep->ContextRecord) ep->ContextRecord->Dr6 = 0;
+    return EXCEPTION_CONTINUE_EXECUTION;
+  }
   // .243 FIX 41: the OS TLS machinery can re-point TEB+0x58 at a small
   // foreign array mid-guest-run; the guest's next high static-TLS read
   // then faults. Repair FIRST - before any crash logging - so the
