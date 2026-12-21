@@ -287,24 +287,36 @@ jobs:
 
       - name: Symbol-Map (tiramisu.map) fuer Agent auf ci-logs pushen
         if: success()
-        continue-on-error: true
         run: |
-          # .249 FIX 47: Release-Assets sind fuer den Agenten nicht per
-          # get_file_contents lesbar - der ci-logs-Branch schon.
+          # .250 FIX 48: der erste Lauf (.14) schob KEINE Map auf ci-logs,
+          # obwohl das Asset im Release landete - alle Fehlerpfade waren
+          # still (continue-on-error, exit 0, || true). Jede Zeile jetzt
+          # laut: schlaegt der Schritt fehl, wird der Run ROT und der
+          # Log-Push-Schritt legt die Job-Logs auf ci-logs ab (Agent-
+          # lesbar). Zusaetzlich extrahiert der Schritt die Dispatch-
+          # Region (RVA 0x2d000-0x30000, 0x350000-0x370000,
+          # 0x690000-0x6b0000, 0x3a0000-0x3b0000, 0xab0000-0xac0000 -
+          # die in .12-.14 geseenen Fault/Frame-RVAs) als kleine
+          # maps/dispatch-symbols-*.txt.
+          set -x
           REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           rm -rf /tmp/ci-maprepo
-          git clone --depth 1 "$REPO_URL" /tmp/ci-maprepo || exit 0
+          git clone --depth 1 "$REPO_URL" /tmp/ci-maprepo
           cd /tmp/ci-maprepo
-          if git fetch --depth 1 origin ci-logs 2>/dev/null; then
+          if git fetch --depth 1 origin ci-logs; then
             git checkout -B ci-logs origin/ci-logs
           else
-            git checkout --orphan ci-logs || true
+            git checkout --orphan ci-logs
             git rm -rf --quiet . 2>/dev/null || true
           fi
-          git config user.name "ci-log-bot" || true
-          git config user.email "ci-log-bot@users.noreply.github.com" || true
+          git config user.name "ci-log-bot"
+          git config user.email "ci-log-bot@users.noreply.github.com"
           mkdir -p maps
-          cp out/release/layout/tiramisu.map "maps/tiramisu-${{ github.sha }}.map" || exit 0
-          git add -A maps || true
-          git commit -m "Symbol-Map ${{ github.sha }}" || true
-          git push origin ci-logs || echo "map-push fehlgeschlagen" >&2
+          ls -la out/release/layout/tiramisu.map
+          cp out/release/layout/tiramisu.map "maps/tiramisu-${{ github.sha }}.map"
+          grep -E '^00000001800(2d|2e|2f)|^00000001803[56]|^000000018069|^00000001806a|^00000001806b|^00000001803a|^0000000180ab' \
+            "maps/tiramisu-${{ github.sha }}.map" > "maps/dispatch-symbols-${{ github.sha }}.txt" || true
+          wc -c maps/*
+          git add -A maps
+          git commit -m "Symbol-Map ${{ github.sha }}"
+          git push origin ci-logs
