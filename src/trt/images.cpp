@@ -1423,7 +1423,26 @@ extern "C" int trt_tls_flip_trap(void* writer_pc) {
   // silently and their damage surfaces later, far from the cause.
   const unsigned long tid = (unsigned long)::GetCurrentThreadId();
   void** const guest_arr = trt_tls_registry_slots(tid);
-  if (!guest_arr) return 0;  // not a guest-TLS thread: not our trap
+  if (!guest_arr) {
+    // .259 FIX 55 DIAG: this decline is silent today. If the trapping
+    // thread is really a guest-TLS thread (registry race/loss), its
+    // foreign flip survives un-reverted and the guest later reads OOB
+    // through the small OS array (.18 round 19:02 UTC: tid=6972,
+    // repair#1 with 0 GPRs re-pointed only AFTER the garbage had been
+    // dereferenced; NO tlsflip-revert line preceded it).
+    static unsigned s_noreg = 0;
+    if (s_noreg < 16) {
+      ++s_noreg;
+      char rl[192];
+      snprintf(rl, sizeof(rl),
+               "tlsflip: trap on tid=%lu WITHOUT registry entry (value=%p)"
+               " - flip NOT reverted",
+               tid, (void*)*reinterpret_cast<void** volatile*>(
+                        __readgsqword(0x30) + 0x58));
+      trt_core_log(rl);
+    }
+    return 0;  // not a guest-TLS thread: not our trap
+  }
   auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
       __readgsqword(0x30) + 0x58);
   void** const active = *teb_tls_slot;
@@ -1478,7 +1497,26 @@ extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
   if (!active) return 0;
   void** const guest_arr = trt_tls_registry_slots(tid);
   if (!guest_arr) return 0;            // thread never materialized guest TLS
-  if (active == guest_arr) return 0;   // healthy
+  if (active == guest_arr) {
+    // .259 FIX 55 DIAG: TEB healthy at a fault that reached the repair -
+    // names the un-repairable case: the fault already dereferenced
+    // garbage loaded via a stale/foreign array, no register holds the
+    // array pointer, so the identical fault re-fires (the .18 loop).
+    static unsigned s_healthy = 0;
+    if (s_healthy < 8) {
+      ++s_healthy;
+      char rl[224];
+      snprintf(rl, sizeof(rl),
+               "tlsfix: decline (TEB healthy) at fault tid=%lu pc=%p"
+               " rax=%llx rcx=%llx rdx=%llx",
+               tid, ctx ? (void*)(uintptr_t)ctx->Rip : nullptr,
+               ctx ? (unsigned long long)ctx->Rax : 0ULL,
+               ctx ? (unsigned long long)ctx->Rcx : 0ULL,
+               ctx ? (unsigned long long)ctx->Rdx : 0ULL);
+      trt_core_log(rl);
+    }
+    return 0;   // healthy
+  }
   // Only repair faults INSIDE guest images: a host-context fault with the
   // native array live must not be re-pointed at the guest array.
   const u64 pc = ctx ? (u64)ctx->Rip : 0;
@@ -1519,6 +1557,27 @@ extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
            (void*)active, (void*)guest_arr, tid, own_active, foreign_bytes,
            regs_fixed, s_repairs);
   trt_core_log(rl);
+  {
+    // .259 FIX 55 DIAG: was the TEB+0x58 write-watchpoint still armed
+    // when the repair ran? A silent disarm (an exception path leaving
+    // Dr7 cleared) would explain flips the trap never reverts.
+    static unsigned s_wp = 0;
+    if (s_wp < 8) {
+      ++s_wp;
+      CONTEXT dbg{};
+      dbg.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+      if (::GetThreadContext(::GetCurrentThread(), &dbg)) {
+        char wl[192];
+        snprintf(wl, sizeof(wl),
+                 "tlsfix: watchpoint at repair: Dr0=%llx Dr7=%llx"
+                 " (want Dr0=%llx)",
+                 (unsigned long long)dbg.Dr0,
+                 (unsigned long long)dbg.Dr7,
+                 (unsigned long long)(__readgsqword(0x30) + 0x58));
+        trt_core_log(wl);
+      }
+    }
+  }
   return 1;
 }
 #else
