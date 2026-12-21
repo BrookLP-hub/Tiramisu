@@ -349,6 +349,41 @@ int TRT_GUEST_ABI dbg_SymGetSearchPathA(void* proc, char* buf, u32 len) {
   return 1;
 }
 
+// .262 FIX 58: close the five real-DBGHELP fallbacks. The .21 21:07
+// round (v0.2.54.21) proved the JVM decoder init (jvm.dll+0xa302c9)
+// GetProcAddress'es the BARE ANSI names - real dbghelp forwards
+// "SymSetSearchPath" and "SymGetSearchPath" to the A variants, but this
+// surface only listed the explicit A/W spellings, so those two AND the
+// three entirely-missing names (ImagehlpApiVersion,
+// UnDecorateSymbolName, SymRefreshModuleList) fell back to the REAL
+// system DLL ('modtrace: fallback DBGHELP.DLL!X -> system (no bridge
+// impl)'). The real DBGHELP then ran on guest state and faulted in
+// ntdll reading a guest-heap pointer (first-chance 0xc0000005, target
+// 0x20cb1f22024) and the JavaMain thread stalled ('gap: SILENCE
+// quiet=2001ms', only watchdog heartbeats after - the .19 19:27 round
+// was the same decoder-init path ending in 0xC0000374). Every name the
+// JVM asks for now answers from the offline surface: no real-DBGHELP
+// call ever again.
+static const struct { u16 major; u16 minor; u16 rev; u16 res; } k_dbg_api_version = {9, 9, 0, 0};
+void* TRT_GUEST_ABI dbg_ImagehlpApiVersion(void) {
+  log_line("dbghelp: ImagehlpApiVersion -> {9,9} (offline surface, .262)");
+  return (void*)&k_dbg_api_version;
+}
+u32 TRT_GUEST_ABI dbg_UnDecorateSymbolName(const char* name, char* out, u32 out_len, u32 flags) {
+  (void)name; (void)out; (void)out_len; (void)flags;
+  // honest failure: callers keep the raw (mangled) name
+  log_line("dbghelp: UnDecorateSymbolName -> 0 (no demangler, raw name, .262)");
+  return 0;
+}
+int TRT_GUEST_ABI dbg_SymRefreshModuleList(void* proc) {
+  (void)proc;
+  // no module table to refresh on the offline surface; every symbol
+  // lookup answers FALSE anyway. TRUE keeps the decoder from re-walking
+  // or re-loading anything.
+  log_line("dbghelp: SymRefreshModuleList -> TRUE (offline surface, .262)");
+  return 1;
+}
+
 static int TRT_GUEST_ABI dbg_SymGetModuleInfo64(void* /*proc*/, u64 addr,
                                                 void* mod_info) {
   if (!mod_info) return 0;
@@ -401,6 +436,11 @@ int trt_bridge_register_dbghelp(void) {
       {"SymGetSearchPathA", (void*)&dbg_SymGetSearchPathA},
       {"SymSetSearchPathW", (void*)&dbg_SymSetSearchPathW},
       {"SymSetSearchPathA", (void*)&dbg_SymSetSearchPathA},
+      {"SymSetSearchPath", (void*)&dbg_SymSetSearchPathA},  // bare ANSI forwarder (.262 FIX 58)
+      {"SymGetSearchPath", (void*)&dbg_SymGetSearchPathA},  // bare ANSI forwarder (.262 FIX 58)
+      {"ImagehlpApiVersion", (void*)&dbg_ImagehlpApiVersion},  // .262 FIX 58
+      {"UnDecorateSymbolName", (void*)&dbg_UnDecorateSymbolName},  // .262 FIX 58
+      {"SymRefreshModuleList", (void*)&dbg_SymRefreshModuleList},  // .262 FIX 58
       {"SymSetOptions", (void*)&dbg_SymSetOptions},
       {"SymGetOptions", (void*)&dbg_SymGetOptions},
       {"SymFromAddr", (void*)&dbg_SymFromAddr},
