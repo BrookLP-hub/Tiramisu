@@ -5477,7 +5477,13 @@ const u16* TRT_STDCALL trt_GetCommandLineW(void) {
     }
   }
   cmd[i] = 0;
-  { char st_tmp[136]; char st_line[256]; size_t st_i = 0; for (; cmd[st_i] && st_i < 132; ++st_i) st_tmp[st_i] = (char)(cmd[st_i] & 0x7f); st_tmp[st_i] = 0; snprintf(st_line, sizeof(st_line), "strtrace: GetCommandLineW -> ptr=%p \"%.128s\"", (const void*)cmd, st_tmp); trt_core_log(st_line); }
+  // .265 FIX 61: the 132-char preview cut the guest command line
+  // exactly before the -Xlog argument - the one piece of evidence that
+  // decides whether the UL args reach the JVM at all (the 22:39/22:46
+  // rounds: jvm.log stayed 0 bytes even with the real LocalState path
+  // from sc-console Fix 53e; the preview must show the full arg head).
+  // 132 -> 660 chars covers everything up to the -cp classpath.
+  { char st_tmp[672]; char st_line[800]; size_t st_i = 0; for (; cmd[st_i] && st_i < 664; ++st_i) st_tmp[st_i] = (char)(cmd[st_i] & 0x7f); st_tmp[st_i] = 0; snprintf(st_line, sizeof(st_line), "strtrace: GetCommandLineW -> ptr=%p \"%.660s\"", (const void*)cmd, st_tmp); trt_core_log(st_line); }
   return cmd;
 }
 
