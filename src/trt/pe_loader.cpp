@@ -270,36 +270,76 @@ static void tls_arm_watchpoint() {
 }
 
 static void sync_thread_tls_state() {
-  // .260 FIX 56: pre-expand the OS dynamic TLS index space BEFORE any guest
-  // thread exists. Every guest TlsAlloc is bridged to the REAL ::TlsAlloc
-  // (bridge_thread.cpp), and HotSpot TlsAllocs mid-create_vm; when the OS
-  // index count crosses the TEB-array capacity boundary the OS RE-POINTS
-  // every live thread's TEB+0x58 on its next access - the "foreign flip"
-  // the .19 probes proved the hardware watchpoint cannot trap (Dr0/Dr7
-  // armed + address-exact, registry intact, yet no trap: the write runs in
-  // a context debug registers do not see) and the repair cannot undo (the
-  // garbage is already dereferenced: repair#1 with 0 GPRs, .18/.19 fault
-  // loops at jvm.dll+0x4dd116). Holding a block of indices at first sync
-  // moves ALL expansions to boot time (host threads only - the OS re-
-  // points their native arrays consistently, harmless); post-boot
-  // TlsAllocs (HotSpot's handful, late system DLLs like dbghelp) stay
-  // under the grown capacity - no mid-flight re-point. The held indices
-  // are leaked deliberately (8 bytes per thread each, ~2 KB total).
+  // .261 FIX 57 (supersedes .260 FIX 56): burn the OS dynamic TLS index
+  // space to EXHAUSTION, not a fixed count. The .20 round (v0.2.54.20,
+  // 20:18 UTC) proved 256 held indices insufficient: the foreign flip
+  // struck again mid-JIT-execution (JIT cafebabe null-read on the
+  // JavaMain thread, foreign active=...BEF20, repair#1 with 0 GPRs
+  // re-pointed, healthy-loop at jvm.dll+0x806cbc with rdx=0x401, vm_exit
+  // via jvm+0x7a9bba) - and proved AGAIN that the flip write is invisible
+  // to the victim thread's debug watchpoint (Dr0/Dr7 armed +
+  // address-exact at the repair, zero traps for it: the re-point runs in
+  // ANOTHER thread's context - the OS loader walk over all live threads
+  // when the index high-water grows). Any index still free lets the first
+  // TlsAlloc or module-TLS load that crosses the capacity boundary
+  // re-grow the high-water and re-trigger that walk. Only exhausting the
+  // index space pins the high-water at the OS maximum: no post-burn
+  // TlsAlloc and no module TLS directory can grow it, so the loader never
+  // re-points a live thread again. Guest threads created after the burn
+  // start with maximum-size TEB arrays (no lazy expansion of their own);
+  // pre-burn threads are host threads whose own-context lazy expansion is
+  // harmless. The last 16 indices are freed again as a reserve so late
+  // system-DLL module TLS (dbghelp etc.) and HotSpot's handful of
+  // explicit TlsAllocs still succeed - inside the pinned capacity, so
+  // they cannot trigger a walk.
   static bool s_tls_preburned = false;
-  static DWORD s_tls_held[256];
+  static std::vector<DWORD> s_tls_held;
+  static int s_tls_reserved = 0;
   if (!s_tls_preburned) {
     s_tls_preburned = true;
-    int held = 0;
-    for (int i = 0; i < 256; ++i) {
+#if defined(_WIN32)
+    for (;;) {
       const DWORD idx = ::TlsAlloc();
       if (idx == TLS_OUT_OF_INDEXES) break;
-      s_tls_held[held++] = idx;
+      s_tls_held.push_back(idx);
     }
-    char pl[128];
+    size_t reserve = s_tls_held.size() >= 32 ? 16 : s_tls_held.size() / 2;
+    // .261: never hand out an index the guest array cannot hold - a
+    // bridged guest TlsSetValue(idx) writes TEB+0x58[idx], which in guest
+    // mode is the 8192-slot guest array. Hold anything >= 8000 instead
+    // (the guest then sees TlsAlloc failure instead of an OOB write).
+    while (reserve > 0 && s_tls_held[s_tls_held.size() - reserve] >= 8000u)
+      --reserve;
+    for (size_t i = 0; i < reserve; ++i) {
+      ::TlsFree(s_tls_held.back());
+      s_tls_held.pop_back();
+    }
+    s_tls_reserved = (int)reserve;
+#endif
+    char pl[176];
     snprintf(pl, sizeof(pl),
-             "trt: TLS pre-burn: holding %d OS indices (mid-flight flip-proofing)",
-             held);
+             "trt: TLS pre-burn: index space exhausted, holding %d, %d reserved (mid-flight flip-proofing)",
+             (int)s_tls_held.size(), s_tls_reserved);
     trt_core_log(pl);
+  }
+  // .261 FIX 57: the .20 round's burn line scrolled out of the 256KB log
+  // window - the crash log proves the app ran TWO guest sessions in one
+  // process (entry #0 mode=w is session 1's tid=4008 main-thread fault),
+  // so session 2's arm lines appeared without a burn line although the
+  // once-per-process burn had already run in session 1. Re-assert the
+  // burn state at every epoch change (rare: one line per guest TLS
+  // registration) so any 256KB window proves the burn is live.
+  {
+    static u32 s_burn_epoch_logged = 0xFFFFFFFFu;
+    const u32 burn_epoch = g_tls_epoch.load(std::memory_order_acquire);
+    if (s_burn_epoch_logged != burn_epoch) {
+      s_burn_epoch_logged = burn_epoch;
+      char el[160];
+      snprintf(el, sizeof(el),
+               "trt: TLS pre-burn state: held=%d reserved=%d (epoch=%u)",
+               (int)s_tls_held.size(), s_tls_reserved, burn_epoch);
+      trt_core_log(el);
+    }
   }
   ThreadTlsState& ts = t_tls_state;
   const u32 cur_epoch = g_tls_epoch.load(std::memory_order_acquire);

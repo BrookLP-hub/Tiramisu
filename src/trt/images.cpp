@@ -1300,6 +1300,33 @@ extern "C" void** trt_enter_native_tls(void) {
       __readgsqword(0x30) + 0x58);
   void** const cur = *teb_tls_slot;
   if (!cur || cur == native) return nullptr;
+  // .261 FIX 57: the bridge crossing is the finest-grained observation
+  // point for the foreign flip. While guest code runs, TEB+0x58 must be
+  // THIS thread's guest array; anything else means the OS re-pointed it
+  // between two bridge crossings - the flip class invisible to the
+  // victim's debug watchpoint (proven .18/.19 AND again in .20: Dr0/Dr7
+  // armed + registry intact at the repair, zero trap hits for it, JIT
+  // cafebabe null-read on the JavaMain thread). The .240 leave
+  // re-acquires the current guest array, so the call still heals itself;
+  // this line only NAMES the event (rate-limited) with the bridge
+  // context so the next round proves whether the .261 exhaustion burn
+  // closed the class or pinpoints what still writes TEB+0x58.
+  {
+    void** const guest_expected = trt_guest_tls_array();
+    if (guest_expected && cur != guest_expected) {
+      static unsigned s_bridge_flip = 0;
+      if (s_bridge_flip < 32) {
+        ++s_bridge_flip;
+        char bl[240];
+        snprintf(bl, sizeof(bl),
+                 "tlsflip: FOREIGN array at bridge enter: cur=%p guest=%p native=%p own_cur=%lu (tid=%u)",
+                 (void*)cur, (void*)guest_expected, (void*)native,
+                 trt_tls_registry_owner(cur),
+                 (unsigned)::GetCurrentThreadId());
+        trt_core_log(bl);
+      }
+    }
+  }
   *teb_tls_slot = native;
   return cur;
 }

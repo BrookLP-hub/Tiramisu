@@ -295,8 +295,24 @@ jobs:
           MAP_SRC="$GITHUB_WORKSPACE/out/release/layout/tiramisu.map"
           ls -la "$MAP_SRC"
           cp "$MAP_SRC" "maps/tiramisu-${{ github.sha }}.map"
-          grep -E '^00000001800(2d|2e|2f)|^00000001803[56]|^000000018069|^00000001806a|^00000001806b|^00000001803a|^0000000180ab' \
-            "maps/tiramisu-${{ github.sha }}.map" > "maps/dispatch-symbols-${{ github.sha }}.txt" || true
+          # .261 FIX 57: the anchored grep never matched a single line -
+          # lld map symbol lines are " 0001:000abcde name VA ..." (the
+          # section:relative offset comes first, the VA column later), so
+          # every dispatch-symbols-*.txt from .14 to .20 shipped 0 bytes and
+          # the crash offsets (tiramisu.exe+0x3b64a0, +0x6af618, +0x2ed493,
+          # +0x35d55e) stayed nameless. Extract by the VA column now
+          # (unanchored): section table + TLS machinery by name, then the
+          # fault RVA windows, both capped.
+          MAPX="maps/tiramisu-${{ github.sha }}.map"
+          {
+            sed -n '1,44p' "$MAPX"
+            grep -E 'sync_thread_tls_state|tls_arm_watchpoint|trt_tls_flip_trap|trt_tls_foreign_repair_if_needed|trt_call_guest_img|trt_guest_tls_bind_host_slots|trt_enter_native_tls|trt_leave_native_tls|trt_guest_tls_array|trt_tls_registry' "$MAPX" | cut -c1-160
+          } > "maps/dispatch-symbols-${{ github.sha }}.txt" || true
+          {
+            grep -E '00000001803a[4-9a-f]|00000001803b[0-7]' "$MAPX" | cut -c1-160
+            grep -E '00000001806a[f]|00000001806b[0-3]|000000018035[cd]' "$MAPX" | cut -c1-160
+            grep -E '00000001802e[0-9a-f]|00000001802f[0-9a-f]|0000000180ab[0-9a-f]' "$MAPX" | cut -c1-160
+          } | head -c 200000 > "maps/dispatch-windows-${{ github.sha }}.txt" || true
           wc -c maps/*
           git add -A maps
           git commit -m "Symbol-Map ${{ github.sha }}"
