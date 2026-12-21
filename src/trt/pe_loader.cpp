@@ -209,8 +209,8 @@ static void sync_thread_tls_state() {
     {
       auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
           __readgsqword(0x30) + 0x58);
-      if (retired && *teb_tls_slot == (void*)retired) {
-        *teb_tls_slot = (void*)next;
+      if (retired && *teb_tls_slot == retired) {
+        *teb_tls_slot = next;
       }
     }
 #endif
