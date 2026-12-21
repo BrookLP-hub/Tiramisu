@@ -265,7 +265,17 @@ jobs:
           for a in $(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' 2>/dev/null); do
             gh release delete-asset "$TAG" "$a" --repo "$REPO" --yes || true
           done
+          echo "--- Upload-Diagnose ---"
+          command -v gh && gh --version || echo "### WARNUNG: gh fehlt!"
+          ls -la out/release/ 2>&1 | head -20
           cd out/release
-          gh release upload "$TAG" Tiramisu.msix dev.cer SHA256SUMS RELEASE.txt --repo "$REPO" --clobber \
-            || gh release upload "$TAG" ./* --repo "$REPO" --clobber || true
+          if gh release upload "$TAG" Tiramisu.msix dev.cer SHA256SUMS RELEASE.txt --repo "$REPO" --clobber; then
+            echo "Assets per benannter Liste hochgeladen."
+          else
+            echo "### Benannter Upload fehlgeschlagen (Exit $?), versuche Globs..."
+            gh release upload "$TAG" ./*.msix ./*.cer SHA256SUMS RELEASE.txt --repo "$REPO" --clobber
+          fi
+          echo "--- Release-Assets nach dem Upload: ---"
           gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | .name + " (" + (.size|tostring) + " bytes)"'
+          ASSET_COUNT="$(gh release view "$TAG" --repo "$REPO" --json assets --jq '(.assets | length)' 2>/dev/null || echo 0)"
+          if [[ "$ASSET_COUNT" -lt 3 ]]; then echo "### FEHLER: nur $ASSET_COUNT Assets am Release - Upload schlug fehl"; exit 1; fi
