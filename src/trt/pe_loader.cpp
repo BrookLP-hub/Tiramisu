@@ -196,10 +196,84 @@ static u8* ensure_shared_teb() {
   return g_guest_teb;
 }
 
+// .248 FIX 46: idempotent arm/verify for the .247 TEB+0x58 write-watchpoint.
+// The .12 round (v0.2.54.12) proved a FOREIGN, non-registry TLS array on the
+// JavaMain thread at fault time (tlsdbg own=0, swapped=1) while NOT ONE Dr0
+// trap fired on that thread - the watchpoint was never proven armed there,
+// and the .247a code skipped silently when GetThreadContext failed. This
+// helper reads the debug registers, re-arms whenever Dr0/Dr7 diverge from
+// the wanted configuration, and names the outcome per tid in the log so the
+// next session proves per-thread coverage (armed / RE-ARMED / unavailable).
+static void tls_arm_watchpoint() {
+#if defined(_WIN32)
+  static thread_local bool t_wp_armed_logged = false;
+  using pfn_SetThreadContext = BOOL(WINAPI*)(HANDLE, const CONTEXT*);
+  HMODULE kb = ::GetModuleHandleW(L"kernelbase.dll");
+  if (!kb) kb = ::GetModuleHandleW(L"kernel32.dll");
+  pfn_SetThreadContext p_set =
+      kb ? reinterpret_cast<pfn_SetThreadContext>(
+               ::GetProcAddress(kb, "SetThreadContext"))
+         : nullptr;
+  CONTEXT dctx{};
+  dctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+  HANDLE self = ::GetCurrentThread();
+  if (!::GetThreadContext(self, &dctx)) {
+    if (!t_wp_armed_logged) {
+      char lbuf[96];
+      snprintf(lbuf, sizeof(lbuf),
+               "tlsflip: arm unavailable tid=%lu (GetThreadContext failed)",
+               (unsigned long)::GetCurrentThreadId());
+      trt_core_log(lbuf);
+      t_wp_armed_logged = true;
+    }
+    return;
+  }
+  const u64 want_dr0 = __readgsqword(0x30) + 0x58;
+  // Dr7: L0 enable, LE, RW0=01 (write), LEN0=11 (8 bytes) -> 0xD0101
+  const DWORD want_dr7 = (1u << 0) | (1u << 8) | (1u << 16) | (3u << 18);
+  if (dctx.Dr0 == want_dr0 && dctx.Dr7 == want_dr7) {
+    if (!t_wp_armed_logged) {
+      char lbuf[80];
+      snprintf(lbuf, sizeof(lbuf), "tlsflip: watchpoint armed tid=%lu",
+               (unsigned long)::GetCurrentThreadId());
+      trt_core_log(lbuf);
+      t_wp_armed_logged = true;
+    }
+    return;
+  }
+  const u64 old_dr0 = dctx.Dr0;
+  const DWORD old_dr7 = dctx.Dr7;
+  dctx.Dr0 = want_dr0;
+  dctx.Dr7 = want_dr7;
+  char lbuf[128];
+  if (p_set && p_set(self, &dctx)) {
+    if (t_wp_armed_logged) {
+      snprintf(lbuf, sizeof(lbuf),
+               "tlsflip: RE-ARMED tid=%lu (was Dr0=%llx Dr7=%llx - cleared or never armed)",
+               (unsigned long)::GetCurrentThreadId(),
+               (unsigned long long)old_dr0, (unsigned long long)old_dr7);
+    } else {
+      snprintf(lbuf, sizeof(lbuf), "tlsflip: watchpoint armed tid=%lu",
+               (unsigned long)::GetCurrentThreadId());
+    }
+    trt_core_log(lbuf);
+    t_wp_armed_logged = true;
+  } else {
+    trt_core_log("tlsflip: watchpoint arm FAILED (SetThreadContext denied)");
+  }
+#endif
+}
+
 static void sync_thread_tls_state() {
   ThreadTlsState& ts = t_tls_state;
   const u32 cur_epoch = g_tls_epoch.load(std::memory_order_acquire);
   if (ts.teb_inited && ts.epoch == cur_epoch && ts.slots != nullptr) return;
+
+  // .248 FIX 46: an epoch change means a guest module just registered TLS -
+  // the moment the OS loader is most likely to re-point ThreadLocalStorage-
+  // Pointer. The guard above only lets us through on first materialization
+  // or epoch changes, so verifying/re-arming here stays cheap.
+  tls_arm_watchpoint();
 
   u8* shared = ensure_shared_teb();
   if (!shared) return;
@@ -212,41 +286,9 @@ static void sync_thread_tls_state() {
     *(u64*)(ts.teb + 0x48) = (u64)trt_GetCurrentThreadId();  // ClientId.UniqueThread
     *(u64*)(ts.teb + 0x60) = (u64)(uintptr_t)(shared + 0x2000);  // PEB
     ts.teb_inited = true;
-#if defined(_WIN32)
-    {
-      // .247 FIX 45: arm a hardware WRITE-watchpoint on the REAL TEB's
-      // ThreadLocalStoragePointer. The OS loader can silently replace it
-      // with a small foreign array mid-guest-run; guest reads/writes
-      // through that array are MAPPED (heap) and corrupt state without
-      // ever faulting (the .243-.246 saga: lost JVM TLS writes, garbage
-      // in nonvolatile registers). The first-chance handler sees the
-      // WRITE itself, reverts the foreign pointer and names the writer.
-      // .247a: SetThreadContext is NOT declared in the UWP API set
-      // (processthreadsapi.h declares only GetThreadContext for store
-      // apps) - resolve it dynamically from kernelbase. If the sandbox
-      // denies it at runtime, the watchpoint simply does not arm and
-      // the flip protection degrades gracefully (no crash).
-      using pfn_SetThreadContext = BOOL(WINAPI*)(HANDLE, const CONTEXT*);
-      HMODULE kb = ::GetModuleHandleW(L"kernelbase.dll");
-      if (!kb) kb = ::GetModuleHandleW(L"kernel32.dll");
-      pfn_SetThreadContext p_set =
-          kb ? reinterpret_cast<pfn_SetThreadContext>(
-                 ::GetProcAddress(kb, "SetThreadContext"))
-             : nullptr;
-      CONTEXT dctx{};
-      dctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
-      HANDLE self = ::GetCurrentThread();
-      if (p_set && ::GetThreadContext(self, &dctx)) {
-        dctx.Dr0 = __readgsqword(0x30) + 0x58;
-        // Dr7: L0 enable, LE, RW0=01 (write), LEN0=11 (8 bytes) -> 0xD0101
-        dctx.Dr7 = (1u << 0) | (1u << 8) | (1u << 16) | (3u << 18);
-        if (!p_set(self, &dctx)) {
-          trt_core_log("tlsflip: watchpoint arm FAILED (SetThreadContext denied)");
-        }
-        p_set(self, &dctx);
-      }
-    }
-#endif
+    // .248 FIX 46: arm/verify via the shared idempotent helper above;
+    // the sync head re-verifies on every TLS-epoch change.
+    tls_arm_watchpoint();
   }
 
   std::lock_guard<std::mutex> lk(g_teb_mu);

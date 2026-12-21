@@ -7000,6 +7000,25 @@ static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
     }
     fflush(fp);
     fclose(fp);
+    // .248 FIX 46: the .12 session proved the crash file can end up with
+    // fewer entries than faults the writer handled (tlsdiag ran for the
+    // JavaMain faults, yet the pulled file held only the boot-noise entry).
+    // Name every written entry and every fopen failure so the next round
+    // can distinguish truncated-by-new-session, failed append, lost buffer.
+    {
+      char wbuf[160];
+      snprintf(wbuf, sizeof(wbuf), "crashlog: wrote entry #%u tid=%lu mode=%c",
+               logged_n, (unsigned long)::GetCurrentThreadId(),
+               logged_n == 0 ? 'w' : 'a');
+      longan::log_line(wbuf);
+    }
+  } else {
+    char ebuf[384];
+    snprintf(ebuf, sizeof(ebuf),
+             "crashlog: fopen FAILED path=%s mode=%c gle=%lu",
+             crash_path.c_str(), logged_n == 0 ? 'w' : 'a',
+             (unsigned long)::GetLastError());
+    longan::log_line(ebuf);
   }
   if (!g_local_state.empty()) {
     longan::crash_report_input rep;
