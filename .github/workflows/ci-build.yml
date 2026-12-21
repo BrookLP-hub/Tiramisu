@@ -215,8 +215,10 @@ jobs:
           rm -rf /tmp/ci-logrepo
           git clone --depth 1 "$REPO_URL" /tmp/ci-logrepo || exit 0
           cd /tmp/ci-logrepo
-          if git fetch --depth 1 origin ci-logs 2>/dev/null; then
-            git checkout -B ci-logs origin/ci-logs
+          if git fetch --depth 1 origin +ci-logs:refs/remotes/origin/ci-logs 2>/dev/null; then
+            git checkout -B ci-logs refs/remotes/origin/ci-logs
+          elif git fetch --depth 1 origin ci-logs 2>/dev/null; then
+            git checkout -B ci-logs FETCH_HEAD
           else
             git checkout --orphan ci-logs || true
             git rm -rf --quiet . 2>/dev/null || true
@@ -303,11 +305,14 @@ jobs:
           rm -rf /tmp/ci-maprepo
           git clone --depth 1 "$REPO_URL" /tmp/ci-maprepo
           cd /tmp/ci-maprepo
-          if git fetch --depth 1 origin ci-logs; then
-            git checkout -B ci-logs origin/ci-logs
+          # .251 FIX 49: 'git fetch --depth 1 origin ci-logs' legt NUR FETCH_HEAD
+          # an, KEIN refs/remotes/origin/ci-logs (GitHub-Runner-Git) - das
+          # .15-Run-Log bewies: checkout -B ci-logs origin/ci-logs stirbt mit
+          # exit 128. Expliziter Refspec + Fallback FETCH_HEAD.
+          if git fetch --depth 1 origin +ci-logs:refs/remotes/origin/ci-logs; then
+            git checkout -B ci-logs refs/remotes/origin/ci-logs
           else
-            git checkout --orphan ci-logs
-            git rm -rf --quiet . 2>/dev/null || true
+            git checkout -B ci-logs FETCH_HEAD
           fi
           git config user.name "ci-log-bot"
           git config user.email "ci-log-bot@users.noreply.github.com"
