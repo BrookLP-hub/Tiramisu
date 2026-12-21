@@ -1319,6 +1319,66 @@ extern "C" void trt_leave_native_tls(void** saved_guest) {
   }
   *teb_tls_slot = guest_now ? guest_now : saved_guest;
 }
+
+// .243 FIX 41: TEB+0x58 can be re-pointed at a foreign array WHILE the
+// guest runs. trt itself never writes an unknown pointer there (every trt
+// path writes either ts.slots or a value previously read from the TEB),
+// so the OS TLS machinery (lazy dynamic-TLS expansion / loader walk) is
+// the only remaining writer (.242 evidence: saved=...71445B0 with
+// native_saved=...721C9C0, fault at jvm.dll+0xa7f494 with rax=the foreign
+// array and rdx=0x401). The guest's high static-TLS reads (HotSpot index
+// 1025) then run past the small foreign array: the .239-.242 fault
+// family. Repair on first-chance AV: fold the host slot values the OS
+// wrote into the foreign array back into the guest array, learn the new
+// native pointer, re-point the TEB, and re-point every register that
+// still holds the foreign array (the faulting sequence loaded it from
+// gs:[0x58]) so the restarted instruction reads the guest array.
+extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
+  auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
+      __readgsqword(0x30) + 0x58);
+  void** const active = *teb_tls_slot;
+  if (!active) return 0;
+  void* guest = nullptr;
+  size_t cap = 0;
+  u32 epoch = 0;
+  int inited = 0;
+  trt_guest_tls_state_snapshot(&guest, &cap, &epoch, &inited);
+  if (!guest || !inited) return 0;
+  auto** const guest_arr = reinterpret_cast<void**>(guest);
+  if (active == guest_arr) return 0;
+  void** const native_saved = reinterpret_cast<void**>(g_saved_native_tls);
+  if (active == native_saved) return 0;
+  static unsigned s_repairs = 0;
+  if (s_repairs >= 64) return 0;  // never loop forever on a bad case
+  ++s_repairs;
+  trt_guest_tls_bind_host_slots(active, guest_arr);
+  g_saved_native_tls = active;  // the OS retired the previous native array
+  *teb_tls_slot = guest_arr;
+  unsigned regs_fixed = 0;
+  if (ctx) {
+    const DWORD64 from = (DWORD64)(uintptr_t)active;
+    const DWORD64 to = (DWORD64)(uintptr_t)guest_arr;
+    DWORD64* const regs[] = {&ctx->Rax, &ctx->Rcx, &ctx->Rdx, &ctx->Rbx,
+                             &ctx->Rsi, &ctx->Rdi, &ctx->Rbp, &ctx->R8,
+                             &ctx->R9, &ctx->R10, &ctx->R11, &ctx->R12,
+                             &ctx->R13, &ctx->R14, &ctx->R15};
+    for (DWORD64* r : regs) {
+      if (*r == from) { *r = to; ++regs_fixed; }
+    }
+  }
+  MEMORY_BASIC_INFORMATION mbi{};
+  unsigned long long foreign_bytes = 0;
+  if (::VirtualQuery(active, &mbi, sizeof(mbi)) != 0)
+    foreign_bytes = (unsigned long long)mbi.RegionSize;
+  char rl[288];
+  snprintf(rl, sizeof(rl),
+           "tlsfix: FOREIGN ThreadLocalStoragePointer repaired: active=%p -> guest=%p"
+           " (native_saved=%p cap=%llu epoch=%u foreign_region=%llu bytes, %u GPR(s) re-pointed, repair#%u)",
+           (void*)active, guest, (void*)native_saved,
+           (unsigned long long)cap, epoch, foreign_bytes, regs_fixed, s_repairs);
+  trt_core_log(rl);
+  return 1;
+}
 #else
 void trt_restore_native_tls(void) {}
 extern "C" void** trt_enter_native_tls(void) { return nullptr; }

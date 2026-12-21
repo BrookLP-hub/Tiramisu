@@ -6827,12 +6827,24 @@ struct tiramisu_host
 
 } // namespace
 
+// .243 FIX 41: see src/trt/images.cpp trt_tls_foreign_repair_if_needed.
+extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx);
+
 // Startup crash guard: top-level Vectored Exception Handler that captures any
 // fault before or during window/Direct3D initialization and writes a post-mortem
 // log into tiramisu_startup_crash.log in LocalState (or working dir).
 static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
   if (!ep || !ep->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
   const DWORD code = ep->ExceptionRecord->ExceptionCode;
+  // .243 FIX 41: the OS TLS machinery can re-point TEB+0x58 at a small
+  // foreign array mid-guest-run; the guest's next high static-TLS read
+  // then faults. Repair FIRST - before any crash logging - so the
+  // idempotent instruction can restart on the restored pointer (and
+  // re-pointed array registers) instead of tearing the session down.
+  if (code == STATUS_ACCESS_VIOLATION && ep->ContextRecord &&
+      trt_tls_foreign_repair_if_needed(ep->ContextRecord)) {
+    return EXCEPTION_CONTINUE_EXECUTION;
+  }
   if (code == STATUS_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2) {
     const DWORD prior_error = ::GetLastError();
     const bool resumed = trt_va_handle_deferred_data_fault(
