@@ -2399,7 +2399,7 @@ i32 TRT_GUEST_ABI crt_fprintf(void* gf, const char* fmt, ...) {
 static void trt_vfs_printf_routed_note() {
   static std::atomic<bool> noted{false};
   if (!noted.exchange(true)) {
-    trt_core_log("crt: vfprintf/fprintf on bridge FILE* routed to bridge slot (FIX 62)");
+    trt_core_log("crt: vfprintf/fprintf on bridge FILE* routed to bridge slot (FIX 62/62b)");
   }
 }
 i32 TRT_GUEST_ABI crt_vfprintf_vfs(void* gf, const char* fmt, const u64* va) {
@@ -2423,8 +2423,31 @@ i32 TRT_GUEST_ABI crt_fprintf_vfs(void* gf, const char* fmt, ...) {
   } else {
     r = vfprintf((FILE*)gf, fmt, (va_list)ap);
   }
-  ms_va_end(ap);
-  return r;
+  // .268 FIX 62b: Fix 62 feuerte NIE - die MSVC-Header definieren
+// vfprintf/fprintf INLINE, der IAT-Import des Gasts ist
+// __stdio_common_vfprintf (23:48-Runde, Bind-Log: "api-ms-win-crt-
+// stdio-l1-1-0.dll!__stdio_common_vfprintf -> <echte ucrtbase>").
+// Slot-Logik identisch zu Fix 62, nur der echte Einstiegspunkt:
+typedef i32 (TRT_GUEST_ABI* pfn__stdio_common_vfprintf)(u64, void*, const char*, void*, const u64*);
+static pfn__stdio_common_vfprintf trt_real_stdio_common_vfprintf() {
+  static pfn__stdio_common_vfprintf fn = []() -> pfn__stdio_common_vfprintf {
+    HMODULE uc = GetModuleHandleW(L"ucrtbase.dll");
+    return uc ? (pfn__stdio_common_vfprintf)(void*)GetProcAddress(uc, "__stdio_common_vfprintf") : nullptr;
+  }();
+  return fn;
+}
+i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
+                                                 const char* fmt, void* locale,
+                                                 const u64* va) {
+  int slot = -1;
+  os_file_of(gf, &slot);
+  if (slot >= 0) {
+    trt_vfs_printf_routed_note();
+    return crt_vfprintf(gf, fmt, va);
+  }
+  pfn__stdio_common_vfprintf fn = trt_real_stdio_common_vfprintf();
+  if (fn) return fn(options, gf, fmt, locale, va);
+  return vfprintf((FILE*)gf, fmt, (va_list)va);
 }
 // ---------- wide formatters + sprintf / sscanf ----------------------------
 template <typename NextU64>
@@ -9263,6 +9286,8 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       // __acrt_iob_func bleibt echt (paart weiter mit echten std-Streams).
       {"vfprintf", (void*)&crt_vfprintf_vfs},
       {"fprintf", (void*)&crt_fprintf_vfs},
+      // .268 FIX 62b: der ECHTE IAT-Import der MSVC-inline-printf-Familie
+      {"__stdio_common_vfprintf", (void*)&crt__stdio_common_vfprintf_vfs},
    };
   for (const Ent& e : k_map)
     if (strcmp(sym, e.n) == 0) return e.f;
