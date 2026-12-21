@@ -203,7 +203,14 @@ static void sync_thread_tls_state() {
 
   std::lock_guard<std::mutex> lk(g_teb_mu);
   const size_t needed = (size_t)g_guest_tls_next;
-  size_t target_cap = ts.cap ? ts.cap : 512;
+  // .245 FIX 43: pre-size the per-thread array so it is NEVER retired in
+  // practice. Every retirement left the old array alive while guest code
+  // could still hold it cached (register/stack), and reads at high
+  // indices (jvm.dll index 1025) then hit malloc metadata (.244 crash:
+  // slot read returned 0x48 with the TEB already repaired - the fault
+  // ran through a stale undersized cached array). 8192 slots = 64 KiB
+  // per guest thread; the grow path below stays as a safety net.
+  size_t target_cap = ts.cap ? ts.cap : 8192;
   while (target_cap < needed) target_cap *= 2;
   if (!ts.slots || target_cap > ts.cap) {
     void** next = (void**)calloc(target_cap, sizeof(void*));

@@ -1333,6 +1333,36 @@ extern "C" void trt_leave_native_tls(void** saved_guest) {
 // native pointer, re-point the TEB, and re-point every register that
 // still holds the foreign array (the faulting sequence loaded it from
 // gs:[0x58]) so the restarted instruction reads the guest array.
+static int tls_read_slot_guarded(void** arr, size_t idx, void** out) {
+  if (!arr) return 0;
+  __try { *out = arr[idx]; return 1; }
+  __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+// .245 FIX 43: forensics for the fault the repair cannot see: when the
+// TEB is already healthy and the guest still faults reading a high TLS
+// index, the fault ran through a CACHED stale array (register/stack).
+// Dump slot 1025 of the live pointer AND of the registry array so the
+// next log names which array held the garbage (0x48/-1 = heap metadata
+// past an undersized allocation).
+extern "C" void trt_tls_dump_slot(const char* tag) {
+  const unsigned long tid = (unsigned long)::GetCurrentThreadId();
+  auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
+      __readgsqword(0x30) + 0x58);
+  void** const active = *teb_tls_slot;
+  void** const reg = trt_tls_registry_slots(tid);
+  void* a1025 = nullptr;
+  void* r1025 = nullptr;
+  const int ok_a = tls_read_slot_guarded(active, 1025, &a1025);
+  const int ok_r = tls_read_slot_guarded(reg, 1025, &r1025);
+  char rl[256];
+  snprintf(rl, sizeof(rl),
+           "tlsdiag: %s tid=%lu active=%p reg=%p slot1025: active=%s%p reg=%s%p",
+           tag ? tag : "?", tid, (void*)active, (void*)reg,
+           ok_a ? "" : "UNMAPPED ", a1025, ok_r ? "" : "UNMAPPED ", r1025);
+  trt_core_log(rl);
+}
+
 extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
   // .244 FIX 42: NO thread_local reads here - t_tls_state and
   // g_saved_native_tls are reached through TEB+0x58, the very pointer
