@@ -270,6 +270,37 @@ static void tls_arm_watchpoint() {
 }
 
 static void sync_thread_tls_state() {
+  // .260 FIX 56: pre-expand the OS dynamic TLS index space BEFORE any guest
+  // thread exists. Every guest TlsAlloc is bridged to the REAL ::TlsAlloc
+  // (bridge_thread.cpp), and HotSpot TlsAllocs mid-create_vm; when the OS
+  // index count crosses the TEB-array capacity boundary the OS RE-POINTS
+  // every live thread's TEB+0x58 on its next access - the "foreign flip"
+  // the .19 probes proved the hardware watchpoint cannot trap (Dr0/Dr7
+  // armed + address-exact, registry intact, yet no trap: the write runs in
+  // a context debug registers do not see) and the repair cannot undo (the
+  // garbage is already dereferenced: repair#1 with 0 GPRs, .18/.19 fault
+  // loops at jvm.dll+0x4dd116). Holding a block of indices at first sync
+  // moves ALL expansions to boot time (host threads only - the OS re-
+  // points their native arrays consistently, harmless); post-boot
+  // TlsAllocs (HotSpot's handful, late system DLLs like dbghelp) stay
+  // under the grown capacity - no mid-flight re-point. The held indices
+  // are leaked deliberately (8 bytes per thread each, ~2 KB total).
+  static bool s_tls_preburned = false;
+  static DWORD s_tls_held[256];
+  if (!s_tls_preburned) {
+    s_tls_preburned = true;
+    int held = 0;
+    for (int i = 0; i < 256; ++i) {
+      const DWORD idx = ::TlsAlloc();
+      if (idx == TLS_OUT_OF_INDEXES) break;
+      s_tls_held[held++] = idx;
+    }
+    char pl[128];
+    snprintf(pl, sizeof(pl),
+             "trt: TLS pre-burn: holding %d OS indices (mid-flight flip-proofing)",
+             held);
+    trt_core_log(pl);
+  }
   ThreadTlsState& ts = t_tls_state;
   const u32 cur_epoch = g_tls_epoch.load(std::memory_order_acquire);
   if (ts.teb_inited && ts.epoch == cur_epoch && ts.slots != nullptr) return;
