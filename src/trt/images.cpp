@@ -1372,15 +1372,32 @@ extern "C" void trt_tls_dump_slot(const char* tag, CONTEXT* ctx) {
   // mis-loaded slot value sits in a register (e.g. rax = 0x48); the stale
   // array is the one whose slot 1025 contains EXACTLY that garbage. Scan
   // the faulting stack for such candidates and name their owner.
-  if (ctx) {
+  static unsigned s_diag_calls = 0;
+  if (ctx && s_diag_calls < 8) {
+    ++s_diag_calls;
     const u64 garbage = (u64)ctx->Rax;
-    if (garbage && garbage != 0xffffffffffffffffull || garbage == 0xffffffffffffffffull) {
+    if (garbage) {
       const u64 sp = ctx->Rsp;
       for (unsigned off = 0; off <= 0x100; off += 8) {
         u64 v = 0;
         if (!tls_read_qword_guarded((void*)(sp + off), &v)) continue;
         void** cand = reinterpret_cast<void**>(v);
         if (!cand || cand == active || cand == reg) continue;
+        // .252 FIX 50: VirtualQuery FIRST - probing unmapped candidates
+        // with guarded reads flooded the first-chance path (the .11-.
+        //15 rounds' apparent 'corruption cascade' at trt_tls_dump_slot
+        // was THIS scan's own probe faults, echoed by the secondary
+        // VEH logger and drowning the real crash entries). Only probe
+        // candidates on committed, readable pages.
+        MEMORY_BASIC_INFORMATION cm{};
+        if (::VirtualQuery(cand, &cm, sizeof(cm)) == 0 ||
+            cm.State != MEM_COMMIT || cm.Protect == 0 ||
+            (cm.Protect & (PAGE_NOACCESS | PAGE_GUARD))) continue;
+        MEMORY_BASIC_INFORMATION cm2{};
+        if (::VirtualQuery(reinterpret_cast<char*>(cand) + 0x2008,
+                            &cm2, sizeof(cm2)) == 0 ||
+            cm2.State != MEM_COMMIT || cm2.Protect == 0 ||
+            (cm2.Protect & (PAGE_NOACCESS | PAGE_GUARD))) continue;
         void* s = nullptr;
         if (!tls_read_slot_guarded(cand, 1025, &s)) continue;
         if ((u64)(uintptr_t)s != garbage) continue;
