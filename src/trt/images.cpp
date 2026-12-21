@@ -1339,13 +1339,19 @@ static int tls_read_slot_guarded(void** arr, size_t idx, void** out) {
   __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
+static int tls_read_qword_guarded(void* addr, u64* out) {
+  if (!addr) return 0;
+  __try { *out = *(u64*)addr; return 1; }
+  __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
 // .245 FIX 43: forensics for the fault the repair cannot see: when the
 // TEB is already healthy and the guest still faults reading a high TLS
 // index, the fault ran through a CACHED stale array (register/stack).
 // Dump slot 1025 of the live pointer AND of the registry array so the
 // next log names which array held the garbage (0x48/-1 = heap metadata
 // past an undersized allocation).
-extern "C" void trt_tls_dump_slot(const char* tag) {
+extern "C" void trt_tls_dump_slot(const char* tag, CONTEXT* ctx) {
   const unsigned long tid = (unsigned long)::GetCurrentThreadId();
   auto* const teb_tls_slot = reinterpret_cast<void** volatile*>(
       __readgsqword(0x30) + 0x58);
@@ -1357,10 +1363,35 @@ extern "C" void trt_tls_dump_slot(const char* tag) {
   const int ok_r = tls_read_slot_guarded(reg, 1025, &r1025);
   char rl[256];
   snprintf(rl, sizeof(rl),
-           "tlsdiag: %s tid=%lu active=%p reg=%p slot1025: active=%s%p reg=%s%p",
+           "tlsdiag: %s tid=%lu active=%p reg=%p own=%lu slot1025: active=%s%p reg=%s%p",
            tag ? tag : "?", tid, (void*)active, (void*)reg,
+           trt_tls_registry_owner(active),
            ok_a ? "" : "UNMAPPED ", a1025, ok_r ? "" : "UNMAPPED ", r1025);
   trt_core_log(rl);
+  // .246 FIX 44: hunt the STALE array the fault actually ran through. The
+  // mis-loaded slot value sits in a register (e.g. rax = 0x48); the stale
+  // array is the one whose slot 1025 contains EXACTLY that garbage. Scan
+  // the faulting stack for such candidates and name their owner.
+  if (ctx) {
+    const u64 garbage = (u64)ctx->Rax;
+    if (garbage && garbage != 0xffffffffffffffffull || garbage == 0xffffffffffffffffull) {
+      const u64 sp = ctx->Rsp;
+      for (unsigned off = 0; off <= 0x100; off += 8) {
+        u64 v = 0;
+        if (!tls_read_qword_guarded((void*)(sp + off), &v)) continue;
+        void** cand = reinterpret_cast<void**>(v);
+        if (!cand || cand == active || cand == reg) continue;
+        void* s = nullptr;
+        if (!tls_read_slot_guarded(cand, 1025, &s)) continue;
+        if ((u64)(uintptr_t)s != garbage) continue;
+        char cl[224];
+        snprintf(cl, sizeof(cl),
+                 "tlsdiag: STALE-ARRAY-CANDIDATE rsp+%03x=%p own=%lu slot1025=%p",
+                 off, (void*)cand, trt_tls_registry_owner(cand), s);
+        trt_core_log(cl);
+      }
+    }
+  }
 }
 
 extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
@@ -1413,12 +1444,13 @@ extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx) {
   unsigned long long foreign_bytes = 0;
   if (::VirtualQuery(active, &mbi, sizeof(mbi)) != 0)
     foreign_bytes = (unsigned long long)mbi.RegionSize;
+  const unsigned long own_active = trt_tls_registry_owner(active);
   char rl[288];
   snprintf(rl, sizeof(rl),
            "tlsfix: FOREIGN ThreadLocalStoragePointer repaired: active=%p -> guest=%p"
-           " (tid=%lu foreign_region=%llu bytes, %u GPR(s) re-pointed, repair#%u)",
-           (void*)active, (void*)guest_arr, tid, foreign_bytes, regs_fixed,
-           s_repairs);
+           " (tid=%lu own=%lu foreign_region=%llu bytes, %u GPR(s) re-pointed, repair#%u)",
+           (void*)active, (void*)guest_arr, tid, own_active, foreign_bytes,
+           regs_fixed, s_repairs);
   trt_core_log(rl);
   return 1;
 }
@@ -1462,9 +1494,10 @@ u64 trt_call_guest_img(void* fn, trt_image* img, u64 a, u64 b, u64 c, u64 d) {
       ++s_tlsdbg;
       char dl[224];
       snprintf(dl, sizeof(dl),
-               "tlsdbg: enter tid=%u fn=%p slot_now=%p guest=%p saved=%p swapped=%d",
+               "tlsdbg: enter tid=%u fn=%p slot_now=%p guest=%p saved=%p swapped=%d own=%lu",
                (unsigned)::GetCurrentThreadId(), (void*)fn,
-               (void*)*teb_tls_slot, (void*)guest_tls, (void*)saved, (int)swapped);
+               (void*)*teb_tls_slot, (void*)guest_tls, (void*)saved, (int)swapped,
+               trt_tls_registry_owner(reinterpret_cast<void**>(saved)));
       trt_core_log(dl);
     }
   }

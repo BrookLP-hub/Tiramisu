@@ -121,6 +121,8 @@ void  trt_guest_tls_bind_host_slots(void** host_tls, void** guest_tls);
 // (global registry maintained by the per-thread sync; lets the
 // first-chance repair work while TEB+0x58 itself is corrupted).
 void** trt_tls_registry_slots(unsigned long tid);
+// .246 FIX 44: owning thread of a TLS array (0 = unknown/foreign).
+unsigned long trt_tls_registry_owner(void** arr);
 void  trt_restore_native_tls(void);
 
 // Map a PE64 from a file image. Read-only view of [file, file+file_size).

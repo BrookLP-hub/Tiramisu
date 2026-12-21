@@ -112,6 +112,19 @@ extern "C" void** trt_tls_registry_slots(unsigned long tid) {
   return nullptr;
 }
 
+// .246 FIX 44: who owns this TLS array? 0 = no registered thread (OS
+// allocation / retired / foreign). Lets the forensics lines decide whether
+// a foreign pointer came from ANOTHER THREAD (trt bookkeeping bug) or
+// from the OS loader machinery.
+extern "C" unsigned long trt_tls_registry_owner(void** arr) {
+  if (!arr) return 0;
+  std::lock_guard<std::mutex> lk(g_tls_registry_mu);
+  for (TlsArrayRegistryEntry& e : g_tls_registry) {
+    if (e.slots == arr) return e.tid;
+  }
+  return 0;
+}
+
 struct ThreadTlsState {
   size_t revoked_templates_seen = 0;
   alignas(16) u8 teb[0x2000]{};

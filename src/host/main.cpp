@@ -6830,7 +6830,7 @@ struct tiramisu_host
 // .243 FIX 41: see src/trt/images.cpp trt_tls_foreign_repair_if_needed.
 extern "C" int trt_tls_foreign_repair_if_needed(CONTEXT* ctx);
 // .245 FIX 43: TLS-array forensics for faults the repair cannot see.
-extern "C" void trt_tls_dump_slot(const char* tag);
+extern "C" void trt_tls_dump_slot(const char* tag, CONTEXT* ctx);
 
 // Startup crash guard: top-level Vectored Exception Handler that captures any
 // fault before or during window/Direct3D initialization and writes a post-mortem
@@ -6901,7 +6901,7 @@ static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
   }
   // .245 FIX 43: the repair above declined (TEB already healthy) - dump the
   // TLS arrays' slot 1025 so the log names the stale cached array's content.
-  trt_tls_dump_slot("guest-av");
+  trt_tls_dump_slot("guest-av", ep->ContextRecord);
 
   std::string crash_path = g_local_state.empty() ? "tiramisu_startup_crash.log"
                                                  : (g_local_state + "\\tiramisu_startup_crash.log");
