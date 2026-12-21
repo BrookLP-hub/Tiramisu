@@ -221,14 +221,29 @@ static void sync_thread_tls_state() {
       // ever faulting (the .243-.246 saga: lost JVM TLS writes, garbage
       // in nonvolatile registers). The first-chance handler sees the
       // WRITE itself, reverts the foreign pointer and names the writer.
+      // .247a: SetThreadContext is NOT declared in the UWP API set
+      // (processthreadsapi.h declares only GetThreadContext for store
+      // apps) - resolve it dynamically from kernelbase. If the sandbox
+      // denies it at runtime, the watchpoint simply does not arm and
+      // the flip protection degrades gracefully (no crash).
+      using pfn_SetThreadContext = BOOL(WINAPI*)(HANDLE, const CONTEXT*);
+      HMODULE kb = ::GetModuleHandleW(L"kernelbase.dll");
+      if (!kb) kb = ::GetModuleHandleW(L"kernel32.dll");
+      pfn_SetThreadContext p_set =
+          kb ? reinterpret_cast<pfn_SetThreadContext>(
+                 ::GetProcAddress(kb, "SetThreadContext"))
+             : nullptr;
       CONTEXT dctx{};
       dctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
       HANDLE self = ::GetCurrentThread();
-      if (::GetThreadContext(self, &dctx)) {
+      if (p_set && ::GetThreadContext(self, &dctx)) {
         dctx.Dr0 = __readgsqword(0x30) + 0x58;
         // Dr7: L0 enable, LE, RW0=01 (write), LEN0=11 (8 bytes) -> 0xD0101
         dctx.Dr7 = (1u << 0) | (1u << 8) | (1u << 16) | (3u << 18);
-        ::SetThreadContext(self, &dctx);
+        if (!p_set(self, &dctx)) {
+          trt_core_log("tlsflip: watchpoint arm FAILED (SetThreadContext denied)");
+        }
+        p_set(self, &dctx);
       }
     }
 #endif
