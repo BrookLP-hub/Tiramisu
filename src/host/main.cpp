@@ -2035,6 +2035,41 @@ guest_run_result run_game(const std::string& name, const std::string& exe,
   };
   for (const char* sub : c_dirs)
     trt_vfs_mkdir_p((drive_c + sub).c_str());
+
+  // .263 FIX 59: give the process a REAL stdout/stderr. The UWP app has
+  // no console, so the guest's real-CRT fprintf(stderr) wrote into a NULL
+  // std handle and every Java-level message was discarded silently - the
+  // .22 round (v0.2.54.22) proved the JVM now boots through (clean
+  // decoder init via the .262 bridge surface, thread pool, JIT, 235 MB)
+  // and reaches Java code, but ends with the uncaught-exception exit
+  // path (exit(1) via ucrtbase -> TerminateProcess, the jvm.dll+0x7a9bba
+  // chain) whose message nobody could read. The guest shares this
+  // process CRT (ucrtbase is TRT_ROUTE_SYSTEM and UWP forces the DLL
+  // CRT, so both sides use the same FILE table), so freopen'ing
+  // stderr/stdout into files under the pulled shadow root
+  // (drive_c/_z_write, the Fix-53 pull scan) captures System.err and
+  // System.out - including "Exception in thread main" stack traces.
+  // stderr is set unbuffered so the text survives even a hard
+  // TerminateProcess without exit(); ucrtbase flushes the rest inside
+  // exit() before it calls TerminateProcess anyway.
+  {
+    const std::string zw = drive_c + "\\_z_write";
+    trt_vfs_mkdir_p(zw.c_str());
+    const bool err_ok =
+        std::freopen((zw + "\\guest-stderr.log").c_str(), "w", stderr) !=
+        nullptr;
+    const bool out_ok =
+        std::freopen((zw + "\\guest-stdout.log").c_str(), "w", stdout) !=
+        nullptr;
+    if (err_ok) std::setvbuf(stderr, nullptr, _IONBF, 0);
+    if (out_ok) std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    char sl[224];
+    snprintf(sl, sizeof(sl),
+             "guest stdio: stderr=%s stdout=%s -> drive_c\\_z_write guest-"
+             "std*.log (freopen, .263)",
+             err_ok ? "captured" : "FAILED", out_ok ? "captured" : "FAILED");
+    longan::log_line(sl);
+  }
   // Universal save directories: provision AppData\LocalLow, AppData\Local,
   // AppData\Roaming, Saved Games, and Documents\My Games for the title.
   if (!name.empty()) {
