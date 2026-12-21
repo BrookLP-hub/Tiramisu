@@ -1346,10 +1346,44 @@ u64 trt_call_guest_img(void* fn, trt_image* img, u64 a, u64 b, u64 c, u64 d) {
     trt_guest_tls_bind_host_slots(g_saved_native_tls, guest_tls);
     *teb_tls_slot = guest_tls;
   }
+#if defined(_WIN32)
+  // .242 DIAG: bei jedem img-Eintritt/-Austritt den echten TEB-TLS-Zeiger
+  // loggen. Der .241-Lauf zeigte: der JavaMain-Thread hatte beim Trampolin-
+  // Eintritt eine korrekt gesyncte Ablage, aber ZUR FAULT-ZEIT (erster
+  // HotSpot-TLS-Zugriff, Index 1025) zeigte TEB+0x58 woanders hin. Diese
+  // Zeilen klammern die Gast-Funktion ein, WAHREND der der Zeiger umgebogen
+  // wird. Rate-Limit gegen Log-Flut.
+  {
+    static unsigned s_tlsdbg = 0;
+    if (s_tlsdbg < 400) {
+      ++s_tlsdbg;
+      char dl[224];
+      snprintf(dl, sizeof(dl),
+               "tlsdbg: enter tid=%u fn=%p slot_now=%p guest=%p saved=%p swapped=%d",
+               (unsigned)::GetCurrentThreadId(), (void*)fn,
+               (void*)*teb_tls_slot, (void*)guest_tls, (void*)saved, (int)swapped);
+      trt_core_log(dl);
+    }
+  }
+#endif
   using guest_fn = u64 (*)(u64, u64, u64, u64);
   __try {
     return reinterpret_cast<guest_fn>(fn)(a, b, c, d);
   } __finally {
+#if defined(_WIN32)
+    {
+      static unsigned s_tlsdbg2 = 0;
+      if (s_tlsdbg2 < 400) {
+        ++s_tlsdbg2;
+        char dl[224];
+        snprintf(dl, sizeof(dl),
+                 "tlsdbg: exit  tid=%u fn=%p slot_now=%p saved=%p",
+                 (unsigned)::GetCurrentThreadId(), (void*)fn,
+                 (void*)*teb_tls_slot, (void*)saved);
+        trt_core_log(dl);
+      }
+    }
+#endif
     if (swapped) *teb_tls_slot = saved;
     if (outer) g_saved_native_tls = nullptr;
   }
