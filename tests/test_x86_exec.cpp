@@ -18,6 +18,7 @@
 #include <cerrno>
 #include <initializer_list>
 #include <memory>
+#include <string>
 
 extern "C" uint32_t x86_dispatch_import(x86_context* ctx, int trap_index,
                                        const char* module, const char* symbol,
@@ -1104,6 +1105,33 @@ int main() {
             matches = x86_mem_read8(&c, ansi + static_cast<uint32_t>(i)) == expected[i] &&
                       x86_mem_read16(&c, wide + static_cast<uint32_t>(2 * i)) == expected[i];
         CHECK(matches, "ANSI and UTF-16 calls return stable guest addresses and correct text");
+        trt_bridge_set_cmd_args("");
+        x86_mem_free(&c);
+    }
+
+    printf("== x86: long command line preserves the main class ==\n");
+    {
+        auto c_up = std::make_unique<x86_context>();
+        x86_context& c = *c_up;
+        setup(&c);
+        trt_bridge_set_exe_path("Z:\\jdk25\\bin\\java.exe");
+        std::string args = "-cp ";
+        args.append(3058, 'x');
+        args += " legend.game.MainWindows -Xmx2G -ea";
+        trt_bridge_set_cmd_args(args.c_str());
+        int nargs = 0, is_cdecl = 0;
+        const auto ansi = x86_dispatch_import(&c, -1, "kernel32.dll", "GetCommandLineA",
+                                              &nargs, &is_cdecl);
+        const auto wide = x86_dispatch_import(&c, -1, "kernel32.dll", "GetCommandLineW",
+                                              &nargs, &is_cdecl);
+        const std::string expected = "\"Z:\\jdk25\\bin\\java.exe\" " + args;
+        bool matches = ansi && wide && ansi != wide && expected.size() > 1600;
+        for (size_t i = 0; matches && i <= expected.size(); ++i) {
+            const unsigned char ch = (unsigned char)expected.c_str()[i];
+            matches = x86_mem_read8(&c, ansi + static_cast<uint32_t>(i)) == ch &&
+                      x86_mem_read16(&c, wide + static_cast<uint32_t>(2 * i)) == ch;
+        }
+        CHECK(matches, "long ANSI and UTF-16 command lines preserve the main class and trailing args");
         trt_bridge_set_cmd_args("");
         x86_mem_free(&c);
     }

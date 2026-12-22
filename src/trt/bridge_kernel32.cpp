@@ -2410,7 +2410,9 @@ extern "C" int trt_file_copy_vpath(void* handle, char* path, size_t capacity) {
 
 char g_cwd[512] = "C:\\";   // guest cwd
 char g_exepath[512] = "Z:\\game.exe";
-char g_cmd_args[1024] = "";
+constexpr size_t kCmdArgsCapacity = 32768;
+constexpr size_t kCmdLineCapacity = kCmdArgsCapacity + sizeof(g_exepath) + 3;
+char g_cmd_args[kCmdArgsCapacity] = "";
 
 void build_guest_vpath(const u16* name, char* out, size_t cap) {
   if (!out || !cap) return;
@@ -2507,10 +2509,14 @@ void trt_bridge_set_cmd_args(const char* args) {
     const char c = args[i];
     g_cmd_args[i] = (c == '\r' || c == '\n') ? ' ' : c;
   }
+  const bool truncated = args[i] != 0;
   while (i > 0 && (g_cmd_args[i - 1] == ' ' || g_cmd_args[i - 1] == '\t')) {
     --i;
   }
   g_cmd_args[i] = 0;
+  if (truncated) {
+    trt_core_log("kernel32: command arguments exceed 32767 bytes -> truncated");
+  }
 }
 
 void trt_bridge_set_cwd(const char* guest_dir) {
@@ -5532,7 +5538,7 @@ void* TRT_STDCALL trt_GetStartupInfoA(void* si) {
 const char* TRT_STDCALL trt_GetCommandLineA(void) {
   // argv[0], quoted like Windows does. Built from g_exepath + optional
   // tiramisu_args.txt arguments.
-  static char cmd_a[1600];
+  static char cmd_a[kCmdLineCapacity];
   if (g_cmd_args[0]) {
     snprintf(cmd_a, sizeof(cmd_a), "\"%s\" %s", g_exepath, g_cmd_args);
   } else {
@@ -5543,14 +5549,15 @@ const char* TRT_STDCALL trt_GetCommandLineA(void) {
 }
 
 const u16* TRT_STDCALL trt_GetCommandLineW(void) {
-  static u16 cmd[1600];
+  static u16 cmd[kCmdLineCapacity];
+  const u32 cap = (u32)(sizeof(cmd) / sizeof(cmd[0]));
   u32 i = 0;
   cmd[i++] = '"';
-  for (const char* p = g_exepath; *p && i < 1580; ++p) cmd[i++] = (u16)(u8)*p;
+  for (const char* p = g_exepath; *p && i + 2 < cap; ++p) cmd[i++] = (u16)(u8)*p;
   cmd[i++] = '"';
-  if (g_cmd_args[0] && i + 2 < 1590) {
+  if (g_cmd_args[0] && i + 2 < cap) {
     cmd[i++] = ' ';
-    for (const char* p = g_cmd_args; *p && i < 1595; ++p) {
+    for (const char* p = g_cmd_args; *p && i + 1 < cap; ++p) {
       cmd[i++] = (u16)(u8)*p;
     }
   }
