@@ -88,7 +88,7 @@ struct tls_template {
 
 } // namespace
 
-static std::mutex g_teb_mu;
+static std::timed_mutex g_teb_mu;  // FIX 73: timed for deadlock telemetry
 static u8* g_guest_teb = nullptr;
 static u32 g_guest_tls_next = k_guest_tls_first_index;
 static std::atomic<u32> g_tls_epoch{1};
@@ -100,7 +100,7 @@ static std::vector<u32> g_revoked_tls_templates;
 // thread_local state: those reads go through TEB+0x58, exactly the pointer
 // the repair exists to fix (.243's snapshot guard ran blind through the
 // corrupted TEB - inited=0/guest=0 in the .243 crash log - and declined).
-static std::mutex g_tls_registry_mu;
+static std::timed_mutex g_tls_registry_mu;  // FIX 73
 struct TlsArrayRegistryEntry { unsigned long tid; void** slots; };
 static TlsArrayRegistryEntry g_tls_registry[64] = {};
 
@@ -367,7 +367,26 @@ static void sync_thread_tls_state() {
     tls_arm_watchpoint();
   }
 
-  std::lock_guard<std::mutex> lk(g_teb_mu);
+  // .283 FIX 73: TIMED ACQUISITION. Die .37-Vordergrund-Runde frierte
+  // den GESAMTEN Boot am classlib-init LoadLibrary ein (msvcp-TLS-
+  // Registration => sync => g_teb_mu), OHNE dass auch nur ein Thread
+  // geparkt war ('sync: PARKED none') => std::mutex-Deadlock-Verdacht.
+  // Blockiert diese Sperre, wird es JETZT benannt statt still zu
+  // frieren - die naechste Runde nennt den Wartenden und (per tune-
+  // mate Re-Entranz-Analyse) den Halter.
+  std::unique_lock<std::timed_mutex> lk(g_teb_mu, std::defer_lock);
+  for (int slow = 0; !lk.try_lock_for(std::chrono::milliseconds(250)); ) {
+    if (++slow == 4) {
+      static std::atomic<unsigned> s_mu_waits{0};
+      if (s_mu_waits.fetch_add(1) < 8) {
+        char wm[176];
+        snprintf(wm, sizeof(wm),
+                 "TLS sync: g_teb_mu blocked >1s tid=%lu (FIX 73)",
+                 (unsigned long)::GetCurrentThreadId());
+        trt_core_log(wm);
+      }
+    }
+  }
   const size_t needed = (size_t)g_guest_tls_next;
   // .245 FIX 43: pre-size the per-thread array so it is NEVER retired in
   // practice. Every retirement left the old array alive while guest code
