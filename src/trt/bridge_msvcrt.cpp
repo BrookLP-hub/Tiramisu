@@ -2008,12 +2008,41 @@ i32 TRT_GUEST_ABI crt__open(const char* path, i32 oflags, ...) {
     pmode = ms_va_arg(ap, i32);
     ms_va_end(ap);
   }
+
   i32 tmode = 0x8000;
   int err = 0;
-  const int hfd = trt_crt_open_vfs_fd(path, oflags, pmode, &tmode, &err);
+  int hfd = -1;
+  // .287 FIX 77: Der CDS-Archiv-Open (os::open -> _wopen auf
+  // Z:/jdk25/bin/server/classes.jsa) schlug fehl, obwohl die Datei
+  // existiert und die fopen-Route seit jeher ueber den VFS aufloest:
+  // trt_crt_open_vfs_fd reicht den GAST-Pfad ungeprueft an die Host-CRT
+  // weiter. Jetzt hier genauso aufloesen; scheitert die Aufloesung oder
+  // der aufgeloeste Open, bleibt der Raw-Versuch wie zuvor. Jeden
+  // Fehlschlag einmal sichtbar machen (Rate-Limit 8) - die naechste
+  // Runde liest den WAHREN errno des classes.jsa-Opens.
+  char host[1024];
+  const bool writeish = (oflags & 0x0003) != 0 || (oflags & 0x0100) != 0 ||
+                        (oflags & 0x0200) != 0;
+  const bool resolved =
+      resolve_guest_path(path, nullptr, writeish, host, sizeof(host));
+  if (resolved) hfd = trt_crt_open_vfs_fd(host, oflags, pmode, &tmode, &err);
   if (hfd < 0) {
-    set_errno_from_host(err ? err : ENOENT);
-    return -1;
+    int raw_err = 0;
+    i32 raw_tmode = 0x8000;
+    hfd = trt_crt_open_vfs_fd(path, oflags, pmode, &raw_tmode, &raw_err);
+    if (hfd < 0) {
+      static std::atomic<unsigned> fails{0};
+      if (fails.fetch_add(1) < 8) {
+        char fmsg[420];
+        snprintf(fmsg, sizeof(fmsg),
+                 "crt: _open FAILED path=%.280s resolved=%d res_errno=%d raw_errno=%d (FIX 77)",
+                 path, (int)resolved, err, raw_err);
+        trt_core_log(fmsg);
+      }
+      set_errno_from_host(raw_err ? raw_err : (err ? err : ENOENT));
+      return -1;
+    }
+    tmode = raw_tmode;
   }
   const int slot = alloc_file_slot(nullptr, hfd, tmode);
   if (slot < 0) {
@@ -9431,13 +9460,46 @@ i32 TRT_GUEST_ABI crt__wopen(const u16* path, i32 oflags, ...) {
     pmode = ms_va_arg(ap, i32);
     ms_va_end(ap);
   }
+
   if (!path) { set_errno_from_host(EINVAL); return -1; }
   char narrow[1024];
   u16_to_ascii(path, narrow, sizeof(narrow));
+
   i32 tmode = 0x8000;
   int err = 0;
-  const int hfd = trt_crt_open_vfs_fd(narrow, oflags, pmode, &tmode, &err);
-  if (hfd < 0) { set_errno_from_host(err ? err : ENOENT); return -1; }
+  int hfd = -1;
+  // .287 FIX 77: Der CDS-Archiv-Open (os::open -> _wopen auf
+  // Z:/jdk25/bin/server/classes.jsa) schlug fehl, obwohl die Datei
+  // existiert und die fopen-Route seit jeher ueber den VFS aufloest:
+  // trt_crt_open_vfs_fd reicht den GAST-Pfad ungeprueft an die Host-CRT
+  // weiter. Jetzt hier genauso aufloesen; scheitert die Aufloesung oder
+  // der aufgeloeste Open, bleibt der Raw-Versuch wie zuvor. Jeden
+  // Fehlschlag einmal sichtbar machen (Rate-Limit 8) - die naechste
+  // Runde liest den WAHREN errno des classes.jsa-Opens.
+  char host[1024];
+  const bool writeish = (oflags & 0x0003) != 0 || (oflags & 0x0100) != 0 ||
+                        (oflags & 0x0200) != 0;
+  const bool resolved =
+      resolve_guest_path(narrow, nullptr, writeish, host, sizeof(host));
+  if (resolved) hfd = trt_crt_open_vfs_fd(host, oflags, pmode, &tmode, &err);
+  if (hfd < 0) {
+    int raw_err = 0;
+    i32 raw_tmode = 0x8000;
+    hfd = trt_crt_open_vfs_fd(narrow, oflags, pmode, &raw_tmode, &raw_err);
+    if (hfd < 0) {
+      static std::atomic<unsigned> fails{0};
+      if (fails.fetch_add(1) < 8) {
+        char fmsg[420];
+        snprintf(fmsg, sizeof(fmsg),
+                 "crt: _wopen FAILED path=%.280s resolved=%d res_errno=%d raw_errno=%d (FIX 77)",
+                 narrow, (int)resolved, err, raw_err);
+        trt_core_log(fmsg);
+      }
+      set_errno_from_host(raw_err ? raw_err : (err ? err : ENOENT));
+      return -1;
+    }
+    tmode = raw_tmode;
+  }
   const int slot = alloc_file_slot(nullptr, hfd, tmode);
   if (slot < 0) {
     trt_crt_close_host(nullptr, hfd, nullptr);
