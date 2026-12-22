@@ -9569,6 +9569,9 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       {"_open", (void*)&crt__open},
       {"_wopen", (void*)&crt__wopen},
       {"_wfdopen", (void*)&crt__wfdopen},
+      // .291 FIX 81: schmales Gegenstueck zu _wfdopen; .45-Runde belegt
+      // api-ms-win-crt-math!_fdopen als NO-OVERRIDE auf der JDK-fd-Route.
+      {"_fdopen", (void*)&crt__fdopen},
       {"_close", (void*)&crt__close},
       {"_read", (void*)&crt__read},
       {"_write", (void*)&crt__write},
