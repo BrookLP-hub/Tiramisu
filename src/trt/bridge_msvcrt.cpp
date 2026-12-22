@@ -1442,17 +1442,38 @@ msvcrt_FILE* open_vfs_file(const char* p8, const u16* p16, const char* m) {
   return &g_files[slot];
 }
 
+u64 TRT_GUEST_ABI crt_fwrite(const void* ptr, u64 sz, u64 nm, void* gf);
+i32 TRT_GUEST_ABI crt_fflush(void* gf);
+
 void* TRT_GUEST_ABI crt_fopen(const char* p, const char* m) {
   // .270 FIX 62c: Append-Oeffnungen des Gasts loggen - HotSpots UL-File-
   // Output oeffnet im "aN"-Modus (os::fopen haengt Windows das N an).
   // Hier wird nexte Runde BEWEISBAR, ob die -Xlog-Outputs ueberhaupt
   // geoeffnet werden, mit welchem Pfad und was der Open liefert.
+  // .273 FIX 63: file* + slot mitloggen (Zeiger-Abgleich gegen die
+  // Schreibaufrufe) und den ersten Append-Slot per End-zu-Ende-Selbst-
+  // test beschreiben: UL-Dateien sind seit jeher 0 Bytes bei erfor-
+  // greichem Open - die Testzeile trennt "Pipeline defekt" von
+  // "UL schreibt nie".
   void* gf = open_vfs_file(p, nullptr, m);
   if (m && m[0] == 'a') {
     char msg[420];
-    snprintf(msg, sizeof(msg), "crt: fopen mode=%s path=%.280s -> %s",
-             m, p ? p : "(null)", gf ? "slot" : "FAILED");
+    int st_slot = -1;
+    os_file_of(gf, &st_slot);
+    snprintf(msg, sizeof(msg), "crt: fopen mode=%s path=%.280s -> %s file*=%p slot=%d",
+             m, p ? p : "(null)", gf ? "slot" : "FAILED", gf, st_slot);
     trt_core_log(msg);
+    if (gf) {
+      static std::atomic<bool> selftested{false};
+      if (!selftested.exchange(true)) {
+        static const char probe[] = "crt: bridge-slot write selftest (FIX 63)\n";
+        const u64 n = crt_fwrite(probe, 1, sizeof(probe) - 1, gf);
+        const i32 fl = crt_fflush(gf);
+        snprintf(msg, sizeof(msg), "crt: slot selftest write=%llu flush=%d (FIX 63)",
+                 (unsigned long long)n, (int)fl);
+        trt_core_log(msg);
+      }
+    }
   }
   return gf;
 }
@@ -1614,7 +1635,19 @@ u64 TRT_GUEST_ABI crt_fread(void* ptr, u64 sz, u64 nm, void* gf) {
 u64 TRT_GUEST_ABI crt_fwrite(const void* ptr, u64 sz, u64 nm, void* gf) {
   int slot = -1;
   FILE* osf = os_file_of(gf, &slot);
-  if (!osf) return 0;
+  if (!osf) {
+    // .273 FIX 63: Frueher STILL 0. Einmal den rohen Zeiger loggen -
+    // beweist, ob ein Gast mit einem NICHT-Slot-FILE* hier schreibt
+    // (Slot-Erkennungsluecke oder fremde Quelle).
+    static std::atomic<bool> unk{false};
+    if (!unk.exchange(true) && gf) {
+      char msg[176];
+      snprintf(msg, sizeof(msg), "crt: fwrite UNRECOGNIZED file*=%p size=%llu -> 0 (FIX 63)",
+               gf, (unsigned long long)(sz * nm));
+      trt_core_log(msg);
+    }
+    return 0;
+  }
   if (slot == 1 || slot == 2) {
     const size_t tot = (size_t)(sz * nm);
     char msg[256];
@@ -2490,6 +2523,15 @@ i32 TRT_GUEST_ABI crt__lock_file_vfs(void* gf) {
     }
     return 0;
   }
+  // .273 FIX 63: Nicht-Slot-Zeiger einmal sichtbar machen - ULs
+  // FileLocker laeuft VOR jedem jio_fprintf; wenn UL schreibt, MUSS
+  // entweder die Bridge-Sonde oder diese Zeile feuern.
+  static std::atomic<bool> unk{false};
+  if (!unk.exchange(true) && gf) {
+    char msg[160];
+    snprintf(msg, sizeof(msg), "crt: _lock_file non-bridge file*=%p -> real CRT (FIX 63)", gf);
+    trt_core_log(msg);
+  }
   _lock_file((FILE*)gf);
   return 0;
 }
@@ -2512,7 +2554,10 @@ i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
   if (fn) {
     static std::atomic<bool> real_noted{false};
     if (!real_noted.exchange(true)) {
-      trt_core_log("crt: __stdio_common_vfprintf real FILE* passthrough active (FIX 62b/62c)");
+      char pmsg[176];
+      snprintf(pmsg, sizeof(pmsg),
+               "crt: __stdio_common_vfprintf real FILE* passthrough active file*=%p (FIX 62b/62c/63)", gf);
+      trt_core_log(pmsg);
     }
     // .272 FIX 62d: slot -1 kann auch ein FREIGEGEBENER Bridge-Slot sein
     // (g_os_files[idx]==0) - der printf faellt dann auf die echte CRT und
