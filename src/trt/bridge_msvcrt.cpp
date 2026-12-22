@@ -1443,7 +1443,18 @@ msvcrt_FILE* open_vfs_file(const char* p8, const u16* p16, const char* m) {
 }
 
 void* TRT_GUEST_ABI crt_fopen(const char* p, const char* m) {
-  return open_vfs_file(p, nullptr, m);
+  // .270 FIX 62c: Append-Oeffnungen des Gasts loggen - HotSpots UL-File-
+  // Output oeffnet im "aN"-Modus (os::fopen haengt Windows das N an).
+  // Hier wird nexte Runde BEWEISBAR, ob die -Xlog-Outputs ueberhaupt
+  // geoeffnet werden, mit welchem Pfad und was der Open liefert.
+  void* gf = open_vfs_file(p, nullptr, m);
+  if (m && m[0] == 'a') {
+    char msg[420];
+    snprintf(msg, sizeof(msg), "crt: fopen mode=%s path=%.280s -> %s",
+             m, p ? p : "(null)", gf ? "slot" : "FAILED");
+    trt_core_log(msg);
+  }
+  return gf;
 }
 // Wine dlls/msvcrt/file.c, fopen_s (42c95e676ec8).
 static i32 TRT_GUEST_ABI crt_fopen_s(void** out, const char* path, const char* mode) {
@@ -2440,6 +2451,25 @@ static pfn__stdio_common_vfprintf trt_real_stdio_common_vfprintf() {
   }();
   return fn;
 }
+// .270 FIX 62c: os::flockfile/funlockfile (os_windows.cpp:5222-5227) laufen
+// auf echtes _lock_file/_unlock_file - ULs FileLocker (logFileStreamOutput
+// write_blocking, Zeile 173) ruft sie VOR jedem jio_fprintf mit dem FILE*
+// aus dem ueberbrueckten fopen. Mit einem BRIDGE-FILE* waere das UB.
+// Slot-bewusst: Bridge-FILE* -> no-op (UL serialisiert Writes selbst),
+// echter FILE* -> echte CRT.
+i32 TRT_GUEST_ABI crt__lock_file_vfs(void* gf) {
+  int slot = -1;
+  os_file_of(gf, &slot);
+  if (slot >= 0) return 0;
+  _lock_file((FILE*)gf);
+  return 0;
+}
+void TRT_GUEST_ABI crt__unlock_file_vfs(void* gf) {
+  int slot = -1;
+  os_file_of(gf, &slot);
+  if (slot >= 0) return;
+  _unlock_file((FILE*)gf);
+}
 i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
                                                  const char* fmt, void* locale,
                                                  const u64* va) {
@@ -2450,7 +2480,13 @@ i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
     return crt_vfprintf(gf, fmt, va);
   }
   pfn__stdio_common_vfprintf fn = trt_real_stdio_common_vfprintf();
-  if (fn) return fn(options, gf, fmt, locale, va);
+  if (fn) {
+    static std::atomic<bool> real_noted{false};
+    if (!real_noted.exchange(true)) {
+      trt_core_log("crt: __stdio_common_vfprintf real FILE* passthrough active (FIX 62b/62c)");
+    }
+    return fn(options, gf, fmt, locale, va);
+  }
   return vfprintf((FILE*)gf, fmt, (va_list)va);
 }
 // ---------- wide formatters + sprintf / sscanf ----------------------------
@@ -9292,6 +9328,12 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       {"fprintf", (void*)&crt_fprintf_vfs},
       // .268 FIX 62b: der ECHTE IAT-Import der MSVC-inline-printf-Familie
       {"__stdio_common_vfprintf", (void*)&crt__stdio_common_vfprintf_vfs},
+      // .270 FIX 62c: ULs FileLocker ruft vor JEDEM jio_fprintf echtes
+      // _lock_file (os::flockfile, os_windows.cpp:5222) - mit einem
+      // BRIDGE-FILE* ist das UB. Slot-bewusst: Bridge -> no-op (UL
+      // serialisiert selbst), echt -> echte CRT.
+      {"_lock_file", (void*)&crt__lock_file_vfs},
+      {"_unlock_file", (void*)&crt__unlock_file_vfs},
    };
   for (const Ent& e : k_map)
     if (strcmp(sym, e.n) == 0) return e.f;
