@@ -1,4 +1,3 @@
-successfully downloaded text file (SHA: 4ca7f2be9646f5e6250c9d7bb9ddc85483bfa1e2)
 // tiramisu/src/trt/bridge_msvcrt.cpp
 // MSVCRT (msvcrt.dll) C-runtime bridge for MinGW / GCC / legacy Win64 PEs
 // (such as Godot / SDL / custom C++ games importing msvcrt.dll).
