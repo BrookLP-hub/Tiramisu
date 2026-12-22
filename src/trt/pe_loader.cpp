@@ -105,7 +105,7 @@ struct TlsArrayRegistryEntry { unsigned long tid; void** slots; };
 static TlsArrayRegistryEntry g_tls_registry[64] = {};
 
 extern "C" void** trt_tls_registry_slots(unsigned long tid) {
-  std::lock_guard<std::mutex> lk(g_tls_registry_mu);
+  std::lock_guard<std::timed_mutex> lk(g_tls_registry_mu);
   for (TlsArrayRegistryEntry& e : g_tls_registry) {
     if (e.tid == tid && e.slots) return e.slots;
   }
@@ -118,7 +118,7 @@ extern "C" void** trt_tls_registry_slots(unsigned long tid) {
 // from the OS loader machinery.
 extern "C" unsigned long trt_tls_registry_owner(void** arr) {
   if (!arr) return 0;
-  std::lock_guard<std::mutex> lk(g_tls_registry_mu);
+  std::lock_guard<std::timed_mutex> lk(g_tls_registry_mu);
   for (TlsArrayRegistryEntry& e : g_tls_registry) {
     if (e.slots == arr) return e.tid;
   }
@@ -172,7 +172,7 @@ static void fill_teb_stack(u8* teb) {
 extern "C" u32 TRT_STDCALL trt_GetCurrentThreadId(void);
 
 static u8* ensure_shared_teb() {
-  std::lock_guard<std::mutex> lk(g_teb_mu);
+  std::lock_guard<std::timed_mutex> lk(g_teb_mu);
   if (!g_guest_teb) {
     u8* teb = (u8*)calloc(1, TRT_TEB_SIZE);
     if (!teb) return nullptr;
@@ -434,7 +434,7 @@ static void sync_thread_tls_state() {
       // first-chance repair can find this thread's guest array WITHOUT
       // reading thread_local state. Updated only on materialize/grow (rare).
       const unsigned long reg_tid = (unsigned long)::GetCurrentThreadId();
-      std::lock_guard<std::mutex> rl(g_tls_registry_mu);
+      std::lock_guard<std::timed_mutex> rl(g_tls_registry_mu);
       bool placed = false;
       for (TlsArrayRegistryEntry& e : g_tls_registry) {
         if (e.tid == reg_tid) { e.slots = next; placed = true; break; }
@@ -494,7 +494,7 @@ int trt_guest_tls_register(const u8* raw, size_t raw_size, size_t total_size,
                            u32* out_index) {
   if (!out_index) return -1;
   {
-    std::lock_guard<std::mutex> lk(g_teb_mu);
+    std::lock_guard<std::timed_mutex> lk(g_teb_mu);
     const u32 idx = g_guest_tls_next++;
     tls_template tpl;
     tpl.index = idx;
@@ -514,7 +514,7 @@ static void unregister_image_tls(u32 slot) {
   if (!slot) return;
   const u32 index = slot - 1;
   {
-    std::lock_guard<std::mutex> lk(g_teb_mu);
+    std::lock_guard<std::timed_mutex> lk(g_teb_mu);
     for (auto it = g_tls_templates.begin(); it != g_tls_templates.end(); ++it) {
       if (it->index != index) continue;
       g_revoked_tls_templates.push_back(index);
