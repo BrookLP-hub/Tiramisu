@@ -1564,6 +1564,19 @@ i32 TRT_GUEST_ABI crt_fclose(void* gf) {
   const int slot = file_slot_of(gf);
   FILE* osf = slot >= 3 ? take_file_slot_locked(slot).stream : nullptr;
   file_unlock();
+  // .275 FIX 65: Slot-Lifecycle sichtbar machen. Die 53o-Runde bewies:
+  // stdout-Capture UND UL-Datei-Outputs starben BEIDE zwischen 0.027s
+  // und 2.5s (die cds-Warnung erschien diesmal auf KEINEM Kanal, in
+  // jeder Vorrunder auf beiden). Wer schliesst die Slots bzw. an welchem
+  // write/flush sterben sie? Erst schliessen, dann das Ergebnis loggen.
+  if (slot >= 3) {
+    static std::atomic<unsigned> fc{0};
+    if (fc.fetch_add(1) < 16) {
+      char msg[160];
+      snprintf(msg, sizeof(msg), "crt: fclose slot=%d file*=%p (FIX 65)", slot, gf);
+      trt_core_log(msg);
+    }
+  }
   if (!osf) return EOF;
   int err = 0;
   const int r = trt_crt_close_host(osf, -1, &err);
@@ -1668,7 +1681,19 @@ u64 TRT_GUEST_ABI crt_fwrite(const void* ptr, u64 sz, u64 nm, void* gf) {
       trt_core_log(msg);
     }
   }
-  return (u64)fwrite(ptr, (size_t)sz, (size_t)nm, osf);
+  const size_t wr = fwrite(ptr, (size_t)sz, (size_t)nm, osf);
+  // .275 FIX 65: Short-/Fehlwrite auf Bridge-Slots sichtbar machen - wenn
+  // das zugrundeliegende OS-FILE* stirbt, sehen wir es sofort.
+  if (slot >= 3 && wr != (size_t)nm) {
+    static std::atomic<unsigned> sw{0};
+    if (sw.fetch_add(1) < 8) {
+      char msg[176];
+      snprintf(msg, sizeof(msg), "crt: fwrite slot=%d wrote %llu/%llu (FIX 65)",
+               slot, (unsigned long long)wr, (unsigned long long)nm);
+      trt_core_log(msg);
+    }
+  }
+  return (u64)wr;
 }
 i32 TRT_GUEST_ABI crt_fflush(void* gf) {
   if (!gf) return fflush(nullptr);
@@ -1682,7 +1707,18 @@ i32 TRT_GUEST_ABI crt_fflush(void* gf) {
       trt_core_log(msg);
     }
   }
-  return osf ? fflush(osf) : EOF;
+  const int fr = osf ? fflush(osf) : EOF;
+  // .275 FIX 65: Flush-Fehler auf Slots sichtbar machen (UL ruft fflush
+  // nach JEDER Zeile - stirbt der Flush, sterben die Daten still).
+  if (slot >= 3 && fr != 0) {
+    static std::atomic<unsigned> fl{0};
+    if (fl.fetch_add(1) < 8) {
+      char msg[160];
+      snprintf(msg, sizeof(msg), "crt: fflush slot=%d FAILED=%d (FIX 65)", slot, fr);
+      trt_core_log(msg);
+    }
+  }
+  return fr;
 }
 i32 TRT_GUEST_ABI crt_feof(void* gf) {
   FILE* osf = os_file_of(gf);
