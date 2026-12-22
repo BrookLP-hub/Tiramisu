@@ -2584,6 +2584,20 @@ void TRT_GUEST_ABI crt__unlock_file_vfs(void* gf) {
 i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
                                                  const char* fmt, void* locale,
                                                  const u64* va) {
+  // .281 FIX 71: CALL-HEARTBEAT - die .35-Runde bewies: alle anderen
+  // Ursachen ausgeschlossen (Fix 70 killte den VM-Thread-Live-Lock,
+  // 1 Trap statt Flut, VM-Thread arbeitet) - aber das Logging stirbt
+  // WEITER deterministisch bei ~2.54s, waehrend JavaMain bis Java
+  // main laeuft. Letzte offene Frage: RUFT die JVM den printf-Pfad
+  // nach 2.54s ueberhaupt noch? Jeder 512. Aufruf loggt einen Herz-
+  //schlag (Zeitpunkt + Slot) - Call-Fluss sichtbar ohne Flut.
+  static std::atomic<unsigned long long> s_calls{0};
+  if ((s_calls.fetch_add(1) & 511ull) == 0) {
+    char hb[160];
+    snprintf(hb, sizeof(hb), "crt: printf call#%llu file*=%p (FIX 71)",
+             (unsigned long long)(s_calls.load() + 1), gf);
+    trt_core_log(hb);
+  }
   int slot = -1;
   os_file_of(gf, &slot);
   if (slot >= 0) {
