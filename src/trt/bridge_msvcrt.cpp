@@ -1,3 +1,4 @@
+successfully downloaded text file (SHA: 4ca7f2be9646f5e6250c9d7bb9ddc85483bfa1e2)
 // tiramisu/src/trt/bridge_msvcrt.cpp
 // MSVCRT (msvcrt.dll) C-runtime bridge for MinGW / GCC / legacy Win64 PEs
 // (such as Godot / SDL / custom C++ games importing msvcrt.dll).
@@ -2059,6 +2060,19 @@ i32 TRT_GUEST_ABI crt__open(const char* path, i32 oflags, ...) {
     set_errno_from_host(EMFILE);
     return -1;
   }
+  // .292 FIX 82: Erfolgs-Telemetrie wie in crt__wopen (siehe dort).
+  {
+    if (path && (strstr(path, ".jsa") || strstr(path, ".log"))) {
+      static std::atomic<unsigned> oks{0};
+      if (oks.fetch_add(1) < 16) {
+        char omsg[460];
+        snprintf(omsg, sizeof(omsg),
+                 "crt: _open OK path=%.280s resolved=%d host=%.90s slot=%d (FIX 82)",
+                 path, (int)resolved, resolved ? host : "(raw)", slot);
+        trt_core_log(omsg);
+      }
+    }
+  }
   return slot;
 }
 i64 TRT_GUEST_ABI crt__filelengthi64(i32 gfd) {
@@ -3286,11 +3300,52 @@ i32 TRT_GUEST_ABI crt__wrename(const u16* oldp, const u16* newp) {
   // fopen/_chmod) und DORT bewegen. REPLACE_EXISTING, damit eine vorhandene
   // .0 boot-uebergreifend ueberschrieben wird - die Rotation soll tragen.
   char host_old[1024], host_new[1024];
-  if (resolve_guest_path(nullptr, oldp, false, host_old, sizeof(host_old)) &&
-      resolve_guest_path(nullptr, newp, true, host_new, sizeof(host_new))) {
-    if (MoveFileExA(host_old, host_new, MOVEFILE_REPLACE_EXISTING)) return 0;
+  // .292 FIX 82: Die .46-Runde sieht die UL-Rotation mit ENOENT sterben
+  // ('Could not rename log file'), OBWOHL _wrename/rename MATCH binden. Der
+  // genaue Exit bleibt unsichtbar: schlaegt hier das VFS-Resolve der
+  // (existierenden!) Quelle, oder der echte MoveFileExA auf der Host-Sicht?
+  // Jede Panne einmal mit Pfad, Resolve-Verdict und GetLastError loggen
+  // (Rate-Limit 8); Erfolg ebenfalls einmalig (Rate-Limit 4), damit die
+  // naechste Runde weiss, ob die Rotation TRAEGT.
+  const bool res_old =
+      resolve_guest_path(nullptr, oldp, false, host_old, sizeof(host_old));
+  const bool res_new =
+      resolve_guest_path(nullptr, newp, true, host_new, sizeof(host_new));
+  if (res_old && res_new) {
+    if (MoveFileExA(host_old, host_new, MOVEFILE_REPLACE_EXISTING)) {
+      static std::atomic<unsigned> oks{0};
+      if (oks.fetch_add(1) < 4) {
+        char omsg[420];
+        snprintf(omsg, sizeof(omsg),
+                 "crt: _wrename OK old_host=%.180s new_host=%.180s (FIX 82)",
+                 host_old, host_new);
+        trt_core_log(omsg);
+      }
+      return 0;
+    }
+    static std::atomic<unsigned> fails{0};
+    if (fails.fetch_add(1) < 8) {
+      char fmsg[420];
+      snprintf(fmsg, sizeof(fmsg),
+               "crt: _wrename MOVE-FAIL old_host=%.180s new_host=%.180s gle=%lu (FIX 82)",
+               host_old, host_new, (unsigned long)GetLastError());
+      trt_core_log(fmsg);
+    }
     set_errno_from_host(GetLastError() == ERROR_ACCESS_DENIED ? EACCES : ENOENT);
     return -1;
+  }
+  {
+    static std::atomic<unsigned> fails{0};
+    if (fails.fetch_add(1) < 8) {
+      char n_old[256], n_new[256];
+      u16_to_ascii(oldp, n_old, sizeof(n_old));
+      u16_to_ascii(newp, n_new, sizeof(n_new));
+      char fmsg[420];
+      snprintf(fmsg, sizeof(fmsg),
+               "crt: _wrename RESOLVE-FAIL old=%.170s new=%.100s res_old=%d res_new=%d host_old=%.90s (FIX 82)",
+               n_old, n_new, (int)res_old, (int)res_new, host_old);
+      trt_core_log(fmsg);
+    }
   }
   auto fn = (pfn_MoveFileExW)k32_sym("MoveFileExW");
   if (fn && fn(oldp, newp, 0)) return 0;
@@ -9516,10 +9571,28 @@ i32 TRT_GUEST_ABI crt__wopen(const u16* path, i32 oflags, ...) {
     set_errno_from_host(EMFILE);
     return -1;
   }
+  // .292 FIX 82: Die .46-Runde zeigt KEINE '_wopen FAILED'-Zeile, obwohl
+  // der CDS-Open (classes.jsa) weiterhin mit 'Unknown error' stirbt und
+  // jvm-info.log exakt auf 59408 Bytes eingefroren bleibt. Entweder laeuft
+  // der Open durch (dann haette der Kanal frischen Inhalt) oder er geht
+  // gar nicht erst durch die Bruecke. Erfolgreiche Opens der Diagnose-
+  // relevanten Pfade (.jsa/.log) einmalig mit Pfad, Resolve-Verdict, Host-
+  // Sicht und Slot loggen (Rate-Limit 16) - die naechste Runde sieht dann,
+  // OB classes.jsa hier ankommt und was die fd-Route liefert.
+  {
+    if (narrow && (strstr(narrow, ".jsa") || strstr(narrow, ".log"))) {
+      static std::atomic<unsigned> oks{0};
+      if (oks.fetch_add(1) < 16) {
+        char omsg[460];
+        snprintf(omsg, sizeof(omsg),
+                 "crt: _wopen OK path=%.280s resolved=%d host=%.90s slot=%d (FIX 82)",
+                 narrow, (int)resolved, resolved ? host : "(raw)", slot);
+        trt_core_log(omsg);
+      }
+    }
+  }
   return slot;
 }
-
-// ---------------------------------------------------------------- crt vfs bridge
 // .236 CRT/VFS bridge. Guest modules that bind the REAL ucrtbase (route
 // TRT_ROUTE_SYSTEM) — e.g. a JDK launcher validating its JDK through
 // fopen/_waccess — cannot see the guest VFS: the real CRT resolves paths in
@@ -9675,4 +9748,5 @@ void trt_crt_vfs_trace(const char* route, const char* module, const char* sym,
            route, module, sym, resolved, override_fn, verdict);
   trt_core_log(line);
 }
+
 

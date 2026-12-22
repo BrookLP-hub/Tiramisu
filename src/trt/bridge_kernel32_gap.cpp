@@ -1,3 +1,4 @@
+
 // tiramisu/src/trt/bridge_kernel32_gap.cpp
 // The OrTMM-audit gap batch: the 20 kernel32 symbols the offline boot audit
 // (tools/audit_boot via trt_audit_imports) named as unresolved on a real
@@ -1670,13 +1671,38 @@ int TRT_STDCALL trt_SetFileTime(void* h, const u64* c, const u64* a,
 int TRT_STDCALL trt_MoveFileExW(const u16* src, const u16* dst, u32 flags) {
   if (!src || !dst) { trt_SetLastError(87); return 0; }
   char hsrc[1024], hdst[1024];
+  // .292 FIX 82: Die .46-Runde sieht die JVM-UL-Rotation mit ENOENT
+  // sterben ('Could not rename log file'), obwohl MoveFileExW auf die
+  // Bridge bindet. Jedes Scheitern hier einmal mit Gast-Pfad, Host-Sicht
+  // und errno loggen (Rate-Limit 8), jeden Erfolg einmalig (Rate-Limit
+  // 4) - die naechste Runde liest, ob die Rotation durch die Bridge
+  // geht, an welchem Exit sie stirbt und mit welchem wahren Fehler.
   if (trt_vfs_resolve_utf16_rw(src, 0, hsrc, sizeof(hsrc)) != 0 ||
       trt_vfs_resolve_utf16_rw(dst, 1, hdst, sizeof(hdst)) != 0) {
+    static std::atomic<unsigned> fails{0};
+    if (fails.fetch_add(1) < 8) {
+      std::string s8 = utf16_to_utf8_dyn(src), d8 = utf16_to_utf8_dyn(dst);
+      char msg[512];
+      snprintf(msg, sizeof(msg),
+               "k32: MoveFileExW RESOLVE-FAIL src=%.200s dst=%.200s (FIX 82)",
+               s8.c_str(), d8.c_str());
+      LOG(msg);
+    }
     trt_SetLastError(2);
     return 0;
   }
   struct stat st_src;
-  if (stat(hsrc, &st_src) != 0) { trt_SetLastError(2); return 0; }
+  if (stat(hsrc, &st_src) != 0) {
+    static std::atomic<unsigned> fails{0};
+    if (fails.fetch_add(1) < 8) {
+      char msg[512];
+      snprintf(msg, sizeof(msg),
+               "k32: MoveFileExW NO-SRC host_src=%.256s errno=%d (FIX 82)",
+               hsrc, errno);
+      LOG(msg);
+    }
+    trt_SetLastError(2); return 0;
+  }
   char hdst_read[1024];
   if (!(flags & 0x1u /*MOVEFILE_REPLACE_EXISTING*/)) {
     if (trt_vfs_resolve_utf16_rw(dst, 0, hdst_read, sizeof(hdst_read)) == 0) {
@@ -1696,6 +1722,14 @@ int TRT_STDCALL trt_MoveFileExW(const u16* src, const u16* dst, u32 flags) {
     if ((flags & 0x1u) && strcmp(hsrc, hdst) != 0) remove(hdst);
 #endif
     if (rename(hsrc, hdst) == 0) {
+      static std::atomic<unsigned> oks{0};
+      if (oks.fetch_add(1) < 4) {
+        char msg[512];
+        snprintf(msg, sizeof(msg),
+                 "k32: MoveFileExW OK host_src=%.180s host_dst=%.180s route=rename (FIX 82)",
+                 hsrc, hdst);
+        LOG(msg);
+      }
       if (src_is_z && trt_vfs_stat(ro_src, nullptr, nullptr) == 0) {
         trt_vfs_mark_z_deleted_utf16(src, 1, is_dir);
       }
@@ -1711,6 +1745,16 @@ int TRT_STDCALL trt_MoveFileExW(const u16* src, const u16* dst, u32 flags) {
       trt_DeleteFileW(src);
       trt_vfs_mark_z_deleted_utf16(dst, 0, 0);
       return 1;
+    }
+  }
+  {
+    static std::atomic<unsigned> fails{0};
+    if (fails.fetch_add(1) < 8) {
+      char msg[512];
+      snprintf(msg, sizeof(msg),
+               "k32: MoveFileExW MOVE-FAIL host_src=%.180s host_dst=%.180s flags=%lu (FIX 82)",
+               hsrc, hdst, (unsigned long)flags);
+      LOG(msg);
     }
   }
   trt_SetLastError(5);
@@ -5400,3 +5444,4 @@ void trt_gap_register(void) {
 }
 
 }  // extern "C"
+
