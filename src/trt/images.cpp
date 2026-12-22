@@ -69,7 +69,7 @@ int g_image_count = 0;
 // whichever image happened to register first (a DLL can register before
 // the exe while the exe's own imports bind).
 trt_image* g_main_image = nullptr;
-std::mutex g_img_mu;
+std::timed_mutex g_img_mu;  // FIX 75: timed for deadlock telemetry
 
 const trt_backend* g_be = nullptr;
 trt_resolver g_rs;
@@ -100,7 +100,7 @@ struct dll_load_graph {
   std::vector<size_t> load_order;
   bool failed_cycle = false;
 };
-std::mutex g_dll_load_mu;
+std::timed_mutex g_dll_load_mu;  // FIX 75: timed for deadlock telemetry
 thread_local dll_load_graph* g_load_graph = nullptr;
 // Load-only mode (corpus dry-run): map + bind + seal guest DLLs but do NOT
 // run their TLS callbacks or DllMain — the corpus test proves the load
@@ -511,7 +511,7 @@ trt_resolver* trt_runtime_resolver(void) { return &g_rs; }
 
 trt_image* trt_images_find(const char* name) {
   if (!name) return nullptr;
-  std::lock_guard<std::mutex> lock(g_img_mu);
+  std::lock_guard<std::timed_mutex> lock(g_img_mu);
   const char* base = base_name(name);
   for (int i = 0; i < g_image_count; ++i)
     if (ieq(g_images[i].name, base)) return g_images[i].img;
@@ -527,7 +527,7 @@ trt_image* trt_images_find(const char* name) {
 
 trt_image* trt_images_find_path(const char* host_path) {
   if (!host_path || !host_path[0]) return nullptr;
-  std::lock_guard<std::mutex> lock(g_img_mu);
+  std::lock_guard<std::timed_mutex> lock(g_img_mu);
   for (int i = 0; i < g_image_count; ++i) {
     if (path_ieq(g_images[i].path, host_path)) return g_images[i].img;
   }
@@ -555,7 +555,7 @@ static void* guest_image_handle(const trt_image& img) {
 }
 
 trt_image* trt_images_by_handle(void* handle) {
-  std::lock_guard<std::mutex> lock(g_img_mu);
+  std::lock_guard<std::timed_mutex> lock(g_img_mu);
   const guest_image* entry = find_image_handle(handle);
   return entry ? entry->img : nullptr;
 }
@@ -563,7 +563,7 @@ trt_image* trt_images_by_handle(void* handle) {
 int trt_fault_is_guest(const void* addr) {
   if (!addr) return 0;
   const uintptr_t p = (uintptr_t)addr;
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   for (int i = 0; i < g_image_count; ++i) {
     const trt_image* im = g_images[i].img;
     if (!im || !im->base || im->size_of_image == 0) continue;
@@ -589,7 +589,7 @@ void trt_images_register_main(trt_image* img, const char* guest_name) {
 void trt_images_register_main_with_path(trt_image* img, const char* guest_name,
                                          const char* host_path) {
   if (!img) return;
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   if (g_image_count >= TRT_MAX_GUEST_IMAGES) return;
   const char* base = base_name(guest_name ? guest_name : "main.exe");
   guest_image& g = g_images[g_image_count];
@@ -609,7 +609,7 @@ void trt_images_register_main_with_path(trt_image* img, const char* guest_name,
 
 void trt_images_register_alias(trt_image* img, const char* alias_name) {
   if (!img || !alias_name || !alias_name[0]) return;
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   if (g_image_count >= TRT_MAX_GUEST_IMAGES) return;
   const char* base = base_name(alias_name);
   for (int i = 0; i < g_image_count; ++i) {
@@ -629,22 +629,22 @@ void trt_images_register_alias(trt_image* img, const char* alias_name) {
 // unlocked readers raced register/resize and returned garbage entries — the
 // unwinder then "validated" metadata against a bogus image and crashed.
 int trt_images_count(void) {
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   return g_image_count;
 }
 
 trt_image* trt_images_nth(int idx) {
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   return (idx >= 0 && idx < g_image_count) ? g_images[idx].img : nullptr;
 }
 
 const char* trt_images_nth_name(int idx) {
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   return (idx >= 0 && idx < g_image_count) ? g_images[idx].name : nullptr;
 }
 
 const char* trt_images_nth_path(int idx) {
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   return (idx >= 0 && idx < g_image_count) ? g_images[idx].path : nullptr;
 }
 
@@ -655,7 +655,7 @@ void* trt_images_handle(trt_image* img) {
 }
 
 const char* trt_images_name(void* handle) {
-  std::lock_guard<std::mutex> lock(g_img_mu);
+  std::lock_guard<std::timed_mutex> lock(g_img_mu);
   const guest_image* entry = find_image_handle(handle);
   return entry ? entry->name : nullptr;
 }
@@ -755,7 +755,7 @@ void trt_images_format_unknown_handle(void* handle, char* out, size_t cap) {
     }
     if (!mod) {
       const uintptr_t pc = reinterpret_cast<uintptr_t>(handle);
-      std::lock_guard<std::mutex> lk(g_img_mu);
+      std::lock_guard<std::timed_mutex> lk(g_img_mu);
       for (int i = 0; i < g_image_count; ++i) {
         const trt_image* im = g_images[i].img;
         if (!im || im->size_of_image == 0) continue;
@@ -1105,7 +1105,7 @@ static void attach_dll(trt_image* img, const char* base, bool run_entry, int slo
              (unsigned long long)rc_entry);
     trt_core_log(line);
     if (rc_entry != 0 && slot >= 0) {
-      std::lock_guard<std::mutex> lk(g_img_mu);
+      std::lock_guard<std::timed_mutex> lk(g_img_mu);
       if (slot < g_image_count && g_images[slot].img == img) {
         g_images[slot].entry_called = true;
       }
@@ -1120,7 +1120,25 @@ trt_image* trt_load_pe(const char* host_path, const char* guest_name, int run_en
 
   // Mapping transactions publish only complete graphs. Initializers run
   // after releasing the mapping lock, so guest code can load more DLLs.
-  std::unique_lock<std::mutex> lock(g_dll_load_mu);
+  // .285 FIX 75: TIMED ACQUISITION am Ladepfad-Kernpunkt. Die .37/.39-
+  // Runden frierten den Boot MITTLERWEILE im msvcp-Import-Bind ein
+  // (kein TLS-grow, keine g_teb_mu-Blockade, 'PARKED none') => Verdacht
+  // fiel auf DIESE Load-Transaktionssperre: haelt ein anderer Thread
+  // g_dll_load_mu (oder eine Inversions-Partner-Sperre) fuer immer,
+  // steht der Loader hier still. Blockiert wird es JETZT benannt.
+  std::unique_lock<std::timed_mutex> lock(g_dll_load_mu, std::defer_lock);
+  for (int slow = 0; !lock.try_lock_for(std::chrono::milliseconds(250)); ) {
+    if (++slow == 4) {
+      static std::atomic<unsigned> s_load_waits{0};
+      if (s_load_waits.fetch_add(1) < 8) {
+        char wm[176];
+        snprintf(wm, sizeof(wm),
+                 "DLL load: g_dll_load_mu blocked >1s tid=%lu (FIX 75)",
+                 (unsigned long)::GetCurrentThreadId());
+        trt_core_log(wm);
+      }
+    }
+  }
   dll_load_graph graph;
   trt_image* image;
   {
@@ -1144,7 +1162,7 @@ trt_image* trt_load_pe(const char* host_path, const char* guest_name, int run_en
 
   int first;
   {
-    std::lock_guard<std::mutex> registry_lock(g_img_mu);
+    std::lock_guard<std::timed_mutex> registry_lock(g_img_mu);
     if (g_image_count + graph.dlls.size() > TRT_MAX_GUEST_IMAGES) {
       char line[320];
       snprintf(line, sizeof(line), "trt: guest image %s failed to map (image registry full)", name);
@@ -1178,7 +1196,7 @@ int trt_images_disable_thread_calls(void* handle) {
   if (!handle) return 0;
   if (trt_images_is_synthetic(handle)) return 1;
   const u64 hv = (u64)(uintptr_t)handle;
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   for (int i = 0; i < g_image_count; ++i) {
     if (g_images[i].handle == handle ||
         (g_images[i].img && (u64)(uintptr_t)g_images[i].img->base == hv)) {
@@ -1200,7 +1218,7 @@ void trt_images_notify_thread(int reason) {
   notify_entry snap[TRT_MAX_GUEST_IMAGES];
   int snap_count = 0;
   {
-    std::lock_guard<std::mutex> lk(g_img_mu);
+    std::lock_guard<std::timed_mutex> lk(g_img_mu);
     snap_count = g_image_count;
     for (int i = 0; i < snap_count; ++i) {
       const guest_image& g = g_images[i];
@@ -1256,7 +1274,7 @@ void trt_images_reset(void) {
   trt_ntdll_reset_ldr_trace();
   trt_thunk_reset_launch_counts();
   trt_dynamic_reset();
-  std::lock_guard<std::mutex> lk(g_img_mu);
+  std::lock_guard<std::timed_mutex> lk(g_img_mu);
   g_image_count = 0;
   g_main_image = nullptr;
   g_set_dll_dir[0] = 0;
