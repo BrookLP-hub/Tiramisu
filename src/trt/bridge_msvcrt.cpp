@@ -2423,7 +2423,11 @@ i32 TRT_GUEST_ABI crt_fprintf_vfs(void* gf, const char* fmt, ...) {
   } else {
     r = vfprintf((FILE*)gf, fmt, (va_list)ap);
   }
-  // .268 FIX 62b: Fix 62 feuerte NIE - die MSVC-Header definieren
+  ms_va_end(ap);
+  return r;
+}
+
+// .268 FIX 62b: Fix 62 feuerte NIE - die MSVC-Header definieren
 // vfprintf/fprintf INLINE, der IAT-Import des Gasts ist
 // __stdio_common_vfprintf (23:48-Runde, Bind-Log: "api-ms-win-crt-
 // stdio-l1-1-0.dll!__stdio_common_vfprintf -> <echte ucrtbase>").
