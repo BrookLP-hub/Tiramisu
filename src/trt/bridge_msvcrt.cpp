@@ -1928,6 +1928,30 @@ i32 TRT_GUEST_ABI crt__read(i32 gfd, void* buf, u32 cnt) {
   return n;
 }
 i32 TRT_GUEST_ABI crt__write(i32 gfd, const void* buf, u32 cnt) {
+  // .286 FIX 76: fd 1/2 sind im AppContainer tot (host_fd_of -> EBADF) -
+  // der JVM verliert alle Ausgaben, die NUR ueber os::write laufen
+  // (System.err/-out, Launcher-Endepfad; jede Boot-Runde endet stumm mit
+  // exit(1) aus dem jli-Pfad bei ~2.53s). RAW-Writes auf fd 1/2 jetzt
+  // in den Guest-Console-Bucket lenken (markierte Zeilen, Pull-lesbar),
+  // alles andere wie bisher ueber die fd-Map.
+  if ((gfd == 1 || gfd == 2) && buf && cnt > 0) {
+    static FILE* fd_sink = nullptr;
+    static std::atomic<bool> fd_sink_tried{false};
+    if (!fd_sink_tried.exchange(true)) {
+      fd_sink = ::fopen("Q:/Users/UserMgr0/AppData/Local/Packages/Xan.Tiramisu_x81jywntpvgne/LocalState/drive_c/_z_write/guest-console.log", "a");
+      char wmsg[128];
+      snprintf(wmsg, sizeof(wmsg), "crt: fd 1/2 write sink %s (FIX 76)",
+               fd_sink ? "capturing" : "FAILED");
+      trt_core_log(wmsg);
+    }
+    if (fd_sink) {
+      ::fprintf(fd_sink, "%s: ", gfd == 1 ? "stdout" : "stderr");
+      ::fwrite(buf, 1, cnt, fd_sink);
+      ::fputc('\n', fd_sink);
+      ::fflush(fd_sink);
+      return (i32)cnt;
+    }
+  }
   int err = 0;
   const i32 n = trt_crt_write_host(host_fd_of(gfd), buf, cnt, &err);
   if (n < 0 && err) set_errno_from_host(err);
@@ -3216,6 +3240,20 @@ i32 TRT_GUEST_ABI crt__wrmdir(const u16* p) {
 typedef i32 (TRT_GUEST_ABI* pfn_MoveFileExW)(const u16*, const u16*, u32);
 i32 TRT_GUEST_ABI crt__wrename(const u16* oldp, const u16* newp) {
   if (!oldp || !newp) { set_errno_from_host(EINVAL); return -1; }
+  // .286 FIX 76: Die vorige Fassung reichte die GAST-Pfade (Z:\...) an das
+  // echte MoveFileExW weiter, das das VFS nicht sieht - jedes rename endete
+  // in ENOENT. Der UL-File-Output des JVM rotiert bei jedem Start
+  // (Z:/x.log -> Z:/x.log.0) und meldet den Fehlschlag auf stdout; beide
+  // Pfade zuerst auf die HOST-Sicht aufloesen ( dieselbe Abbildung wie
+  // fopen/_chmod) und DORT bewegen. REPLACE_EXISTING, damit eine vorhandene
+  // .0 boot-uebergreifend ueberschrieben wird - die Rotation soll tragen.
+  char host_old[1024], host_new[1024];
+  if (resolve_guest_path(nullptr, oldp, false, host_old, sizeof(host_old)) &&
+      resolve_guest_path(nullptr, newp, true, host_new, sizeof(host_new))) {
+    if (MoveFileExA(host_old, host_new, MOVEFILE_REPLACE_EXISTING)) return 0;
+    set_errno_from_host(GetLastError() == ERROR_ACCESS_DENIED ? EACCES : ENOENT);
+    return -1;
+  }
   auto fn = (pfn_MoveFileExW)k32_sym("MoveFileExW");
   if (fn && fn(oldp, newp, 0)) return 0;
   set_errno_from_host(ENOENT);
@@ -3962,6 +4000,7 @@ const trt_named_fn k_msvcrt_fns[] = {
     {"_dup",               (void*)&crt__dup},
     {"_read",              (void*)&crt__read},
     {"_write",             (void*)&crt__write},
+    {"write",          (void*)&crt__write},
     {"_lseeki64",          (void*)&crt__lseeki64},
     {"_telli64",           (void*)&crt__telli64},
     {"_filelengthi64",     (void*)&crt__filelengthi64},
@@ -9460,6 +9499,7 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       {"_close", (void*)&crt__close},
       {"_read", (void*)&crt__read},
       {"_write", (void*)&crt__write},
+      {"write", (void*)&crt__write},
       {"_lseeki64", (void*)&crt__lseeki64},
       {"_telli64", (void*)&crt__telli64},
       {"_setmode", (void*)&crt__setmode},
@@ -9506,6 +9546,7 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       {"_wmkdir", (void*)&crt__wmkdir},
       {"_wrmdir", (void*)&crt__wrmdir},
       {"_wrename", (void*)&crt__wrename},
+      {"rename", (void*)&crt_rename},
       {"_wfullpath", (void*)&crt__wfullpath},
       // .267 FIX 62: printf family jetzt SLOT-BEWUSST ueberbrueckt (war
       // bewusst echt gelassen): jio_vfprintf des JVM ruft vfprintf mit
