@@ -226,12 +226,21 @@ int         g_os_fds[k_max_files];
 i32         g_os_textmode[k_max_files];
 bool        g_files_inited = false;
 int         g_maxstdio = 512;
+std::mutex  g_osf_mu;
+i64         g_osf_handles[k_max_files];
+
+void clear_osfhandle_slot_locked(int slot) {
+  if (slot < 0 || slot >= k_max_files) return;
+  std::lock_guard<std::mutex> lk(g_osf_mu);
+  g_osf_handles[slot] = -1;
+}
 
 void init_files_locked(void) {
   if (g_files_inited) return;
   g_files_inited = true;
   memset(g_files, 0, sizeof(g_files));
   memset(g_os_files, 0, sizeof(g_os_files));
+  memset(g_osf_handles, 0xFF, sizeof(g_osf_handles));
   for (int i = 0; i < k_max_files; ++i) {
     g_os_fds[i] = -1;
     g_os_textmode[i] = 0x8000;  // _O_BINARY
@@ -261,6 +270,7 @@ int free_file_slot_locked() {
 }
 
 void set_file_slot_locked(int slot, FILE* stream, int fd, i32 textmode = 0x8000) {
+  clear_osfhandle_slot_locked(slot);
   g_files[slot] = {};
   g_files[slot]._file = slot;
   g_os_files[slot] = stream;
@@ -1509,6 +1519,7 @@ struct owned_file {
 
 owned_file take_file_slot_locked(int slot) {
   if (slot < 0 || slot >= k_max_files) return {};
+  clear_osfhandle_slot_locked(slot);
   const owned_file result{g_os_files[slot], g_os_fds[slot]};
   g_os_files[slot] = nullptr;
   g_os_fds[slot] = -1;
@@ -2229,10 +2240,21 @@ i64 TRT_GUEST_ABI crt__get_osfhandle(i32 gfd) {
   int hfd = host_fd_of(gfd);
   if (hfd < 0) { set_errno_from_host(EBADF); return -1; }
 #ifdef _WIN32
-  return (i64)_get_osfhandle(hfd);
+  const i64 result = (i64)_get_osfhandle(hfd);
 #else
-  return (i64)hfd;
+  const i64 result = (i64)hfd;
 #endif
+  if (result != -1 && gfd >= 3 && gfd < k_max_files) {
+    file_lock();
+    init_files_locked();
+    const bool tracked = g_os_fds[gfd] == hfd;
+    file_unlock();
+    if (tracked) {
+      std::lock_guard<std::mutex> lk(g_osf_mu);
+      g_osf_handles[gfd] = result;
+    }
+  }
+  return result;
 }
 i32 TRT_GUEST_ABI crt__wchdir(const u16* dir) {
   auto fn = (pfn_SetCurrentDirW)k32_sym("SetCurrentDirectoryW");
@@ -4291,6 +4313,56 @@ const trt_named_fn k_msvcrt_fns[] = {
 };
 
 }  // namespace
+
+extern "C" int trt_crt_read_osfhandle(void* handle, void* buf, u32 bytes,
+                                       u32* read, void* overlapped, u32* error_out) {
+  file_lock();
+  init_files_locked();
+  file_unlock();
+  const i64 wanted = (i64)(uintptr_t)handle;
+  std::lock_guard<std::mutex> lk(g_osf_mu);
+  int slot = -1;
+  for (int i = 3; i < k_max_files; ++i) {
+    if (g_osf_handles[i] != -1 && g_osf_handles[i] == wanted) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot < 0) return -1;
+  if (error_out) *error_out = 0;
+#ifdef _WIN32
+  OVERLAPPED ov = {};
+  OVERLAPPED* pov = nullptr;
+  if (overlapped) {
+    const u64 offset = ((const u64*)overlapped)[2];
+    ov.Offset = (DWORD)offset;
+    ov.OffsetHigh = (DWORD)(offset >> 32);
+    pov = &ov;
+  }
+  DWORD nread = 0;
+  const BOOL ok = ::ReadFile((HANDLE)(uintptr_t)wanted, buf, (DWORD)bytes, &nread, pov);
+  if (!ok) {
+    if (error_out) *error_out = ::GetLastError();
+    if (read) *read = 0;
+    return 0;
+  }
+  if (read) *read = (u32)nread;
+  return 1;
+#else
+  const int fd = (int)wanted;
+  const u64 offset = overlapped ? ((const u64*)overlapped)[2] : 0;
+  const ssize_t nread = overlapped
+      ? ::pread(fd, buf, (size_t)bytes, (off_t)offset)
+      : ::read(fd, buf, (size_t)bytes);
+  if (nread < 0) {
+    if (error_out) *error_out = (u32)errno;
+    if (read) *read = 0;
+    return 0;
+  }
+  if (read) *read = (u32)nread;
+  return 1;
+#endif
+}
 
 extern "C" void trt_set_ucrt_open_osfhandle(void* fn);
 // ---- VC10 / VCRuntime tails (telemetry 2026-12-06) -----------------------
@@ -9640,6 +9712,7 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       // Win32-handle file family (jli's JDK validation probes)
       {"_open", (void*)&crt__open},
       {"_wopen", (void*)&crt__wopen},
+      {"_get_osfhandle", (void*)&crt__get_osfhandle},
       {"_wfdopen", (void*)&crt__wfdopen},
       // .291 FIX 81: schmales Gegenstueck zu _wfdopen; .45-Runde belegt
       // api-ms-win-crt-math!_fdopen als NO-OVERRIDE auf der JDK-fd-Route.

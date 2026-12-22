@@ -2957,9 +2957,25 @@ static void signal_file_completion(void* overlapped, const file_completion& comp
 int TRT_STDCALL trt_ReadFile(void* h, void* buf, u32 bytes, u32* read,
                              void* overlapped) {
   size_t n = 0;
-  file_completion completion;
-  if (!buf || !trt_va_prepare_data_range(buf, bytes) ||
-      !file_xfer_impl(h, buf, bytes, 0, overlapped, &n, nullptr,
+  file_completion completion{};
+  if (!buf || !trt_va_prepare_data_range(buf, bytes)) {
+    if (read) *read = 0;
+    return 0;
+  }
+  u32 osf_error = 0;
+  u32 osf_read = 0;
+  const int osf_result = trt_crt_read_osfhandle(h, buf, bytes, &osf_read, overlapped, &osf_error);
+  if (osf_result >= 0) {
+    if (osf_result == 0) {
+      trt_SetLastError(osf_error ? osf_error : 5);
+      if (read) *read = 0;
+      return 0;
+    }
+    if (read) *read = osf_read;
+    if (overlapped) signal_file_completion(overlapped, completion, osf_read);
+    return 1;
+  }
+  if (!file_xfer_impl(h, buf, bytes, 0, overlapped, &n, nullptr,
                      overlapped ? &completion : nullptr)) {
     if (read) *read = 0;
     return 0;

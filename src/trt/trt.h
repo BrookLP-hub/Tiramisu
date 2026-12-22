@@ -423,6 +423,8 @@ int trt_file_release(void* handle);
 int trt_file_stat_size(void* handle, u64* size_out);
 // Return a caller-owned descriptor for a local VFS file, or -1 with errno.
 int trt_file_dup_host_fd(void* handle, int require_write);
+int trt_crt_read_osfhandle(void* handle, void* buf, u32 bytes, u32* read,
+                           void* overlapped, u32* error_out);
 // Host descriptor + real size behind a guest file handle (bridge_kernel32.cpp).
 // -1 when the handle is not a regular host file. bridge_mem.cpp uses it to
 // file-back read-only views (map the SSD's page cache instead of copying it
