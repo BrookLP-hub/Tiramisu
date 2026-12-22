@@ -1668,6 +1668,20 @@ int TRT_STDCALL trt_SetFileTime(void* h, const u64* c, const u64* a,
 }
 
 int TRT_STDCALL trt_MoveFileExW(const u16* src, const u16* dst, u32 flags) {
+#ifdef _WIN32
+  if (!src || !dst) { trt_SetLastError(87); return 0; }
+  char host_old[1024], host_new[1024];
+  if (trt_vfs_resolve_utf16_rw(src, 0, host_old, sizeof(host_old)) == 0 &&
+      trt_vfs_resolve_utf16_rw(dst, 0, host_new, sizeof(host_new)) == 0) {
+    if (::MoveFileExA(host_old, host_new, MOVEFILE_REPLACE_EXISTING)) return 1;
+    trt_SetLastError((u32)::GetLastError());
+    return 0;
+  }
+  if (::MoveFileExW(reinterpret_cast<const wchar_t*>(src),
+                    reinterpret_cast<const wchar_t*>(dst), flags)) return 1;
+  trt_SetLastError((u32)::GetLastError());
+  return 0;
+#else
   if (!src || !dst) { trt_SetLastError(87); return 0; }
   char hsrc[1024], hdst[1024];
   if (trt_vfs_resolve_utf16_rw(src, 0, hsrc, sizeof(hsrc)) != 0 ||
@@ -1715,6 +1729,7 @@ int TRT_STDCALL trt_MoveFileExW(const u16* src, const u16* dst, u32 flags) {
   }
   trt_SetLastError(5);
   return 0;
+#endif
 }
 
 int TRT_STDCALL trt_MoveFileW(const u16* src, const u16* dst) {
