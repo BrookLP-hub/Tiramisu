@@ -1685,10 +1685,13 @@ u64 TRT_GUEST_ABI crt_fwrite(const void* ptr, u64 sz, u64 nm, void* gf) {
   // .275 FIX 65: Short-/Fehlwrite auf Bridge-Slots sichtbar machen - wenn
   // das zugrundeliegende OS-FILE* stirbt, sehen wir es sofort.
   if (slot >= 3 && wr != (size_t)nm) {
-    static std::atomic<unsigned> sw{0};
-    if (sw.fetch_add(1) < 8) {
+    // .277 FIX 67: PER-SLOT-Sonde - die .32-Runde zeigte, dass Einmal-
+    // Sonden von FRUEHEN Ereignissen konsumiert werden und spaetere
+    // Todesfaelle unsichtbar bleiben. Erste 2 Fehlwrites JE Slot.
+    static std::atomic<unsigned> sw_seen[64];
+    if (sw_seen[slot % 64].fetch_add(1) < 2) {
       char msg[176];
-      snprintf(msg, sizeof(msg), "crt: fwrite slot=%d wrote %llu/%llu (FIX 65)",
+      snprintf(msg, sizeof(msg), "crt: fwrite slot=%d wrote %llu/%llu (FIX 65/67)",
                slot, (unsigned long long)wr, (unsigned long long)nm);
       trt_core_log(msg);
     }
@@ -1711,10 +1714,11 @@ i32 TRT_GUEST_ABI crt_fflush(void* gf) {
   // .275 FIX 65: Flush-Fehler auf Slots sichtbar machen (UL ruft fflush
   // nach JEDER Zeile - stirbt der Flush, sterben die Daten still).
   if (slot >= 3 && fr != 0) {
-    static std::atomic<unsigned> fl{0};
-    if (fl.fetch_add(1) < 8) {
+    // .277 FIX 67: PER-SLOT-Sonde, erste 2 Fehlfluesche JE Slot.
+    static std::atomic<unsigned> fl_seen[64];
+    if (fl_seen[slot % 64].fetch_add(1) < 2) {
       char msg[160];
-      snprintf(msg, sizeof(msg), "crt: fflush slot=%d FAILED=%d (FIX 65)", slot, fr);
+      snprintf(msg, sizeof(msg), "crt: fflush slot=%d FAILED=%d (FIX 65/67)", slot, fr);
       trt_core_log(msg);
     }
   }
@@ -2618,12 +2622,18 @@ i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
         snprintf(fmsg, sizeof(fmsg), "crt: printf REAL file*=%p fmt=%.160s (FIX 64)", gf, fmt);
         trt_core_log(fmsg);
       }
-      static void* console_sink = nullptr;
+      static FILE* console_sink = nullptr;
       static std::atomic<bool> sink_tried{false};
       if (!sink_tried.exchange(true)) {
-        console_sink = open_vfs_file("Z:/guest-console.log", nullptr, "aN");
+        // .277 FIX 67: Der Fix-64-Sink lief ueber einen BRIDGE-SLOT und
+        // starb mit der Slot-Tabelle (die .32-Runde: KEIN Exit-/
+        // Exception-Text des Launchers im Capture). Jetzt ECHTE CRT
+        // direkt auf den Q:-Bucket-Pfad (im AppContainer sichtbar, der
+        // Pull scannt genau dieses Verzeichnis) - immun gegen alles,
+        // was der Bridge-Slot-Maschinerie passiert.
+        console_sink = ::fopen("Q:/Users/UserMgr0/AppData/Local/Packages/Xan.Tiramisu_x81jywntpvgne/LocalState/drive_c/_z_write/guest-console.log", "a");
         char smsg[176];
-        snprintf(smsg, sizeof(smsg), "crt: guest console sink %s (Z:/guest-console.log, FIX 64)",
+        snprintf(smsg, sizeof(smsg), "crt: guest console sink %s (REAL CRT, Q:-bucket, FIX 67)",
                  console_sink ? "capturing" : "FAILED");
         trt_core_log(smsg);
       }
@@ -2641,9 +2651,11 @@ i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
                                     (real_stdout == nullptr && real_stderr == nullptr));
         if (is_std_stream) {
           static std::atomic<unsigned> captured{0};
-          if (captured.fetch_add(1) < 4096) {
-            crt_vfprintf(console_sink, fmt, va);
-            crt_fflush(console_sink);
+          if (captured.fetch_add(1) < 8192) {
+            // FIX 67: Capture ueber die ECHTE Formatierungsfunktion in
+            // den ECHten Sink-Stream - kein Bridge-Kontakt.
+            fn(options, console_sink, fmt, locale, va);
+            fflush(console_sink);
           }
         }
       }
