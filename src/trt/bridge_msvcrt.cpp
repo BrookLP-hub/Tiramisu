@@ -1921,6 +1921,15 @@ void* TRT_GUEST_ABI crt__fdopen(i32 gfd, const char* m) {
   file_unlock();
   return f ? &g_files[slot] : nullptr;
 }
+void* TRT_GUEST_ABI crt__wfdopen(i32 fd, const u16* m) {
+  if (!m) { set_errno_from_host(EINVAL); return nullptr; }
+  // .289 FIX 79: Seit Fix 77 liefert die fd-Route die Slot-Nummer als
+  // Gast-fd; das JDK reicht sie an _wfdopen weiter. Die Wide-Variante
+  // fehlte - Mode nach ASCII wandeln und an crt__fdopen delegieren.
+  char m8[32];
+  u16_to_ascii(m, m8, sizeof(m8));
+  return crt__fdopen(fd, m8);
+}
 i32 TRT_GUEST_ABI crt__read(i32 gfd, void* buf, u32 cnt) {
   int err = 0;
   const i32 n = trt_crt_read_host(host_fd_of(gfd), buf, cnt, &err);
@@ -4025,6 +4034,7 @@ const trt_named_fn k_msvcrt_fns[] = {
     {"perror",             (void*)&crt_perror},
     {"_fileno",            (void*)&crt__fileno},
     {"_fdopen",            (void*)&crt__fdopen},
+    {"_wfdopen",           (void*)&crt__wfdopen},
     {"_close",             (void*)&crt__close},
     {"_dup",               (void*)&crt__dup},
     {"_read",              (void*)&crt__read},
@@ -9558,6 +9568,7 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
       // Win32-handle file family (jli's JDK validation probes)
       {"_open", (void*)&crt__open},
       {"_wopen", (void*)&crt__wopen},
+      {"_wfdopen", (void*)&crt__wfdopen},
       {"_close", (void*)&crt__close},
       {"_read", (void*)&crt__read},
       {"_write", (void*)&crt__write},
