@@ -1623,11 +1623,32 @@ u64 TRT_GUEST_ABI crt_fwrite(const void* ptr, u64 sz, u64 nm, void* gf) {
     trt_core_log(msg);
     return nm;
   }
+  // .272 FIX 62d: Hat IRGENDEIN Gast-Code jemals über einen Datei-Slot
+  // (>=3) geschrieben? UL ist nur ein Opfer, wenn der CRT-Schreibpfad
+  // generell tot ist, waeren es auch Spiel-Saves/log4j. Einmal-Telemetrie.
+  if (slot >= 3) {
+    static std::atomic<bool> noted{false};
+    if (!noted.exchange(true)) {
+      char msg[160];
+      snprintf(msg, sizeof(msg), "crt: fwrite bridge slot=%d size=%llu (first, FIX 62d)",
+               slot, (unsigned long long)(sz * nm));
+      trt_core_log(msg);
+    }
+  }
   return (u64)fwrite(ptr, (size_t)sz, (size_t)nm, osf);
 }
 i32 TRT_GUEST_ABI crt_fflush(void* gf) {
   if (!gf) return fflush(nullptr);
-  FILE* osf = os_file_of(gf);
+  int slot = -1;
+  FILE* osf = os_file_of(gf, &slot);
+  if (slot >= 3) {
+    static std::atomic<bool> noted{false};
+    if (!noted.exchange(true)) {
+      char msg[128];
+      snprintf(msg, sizeof(msg), "crt: fflush bridge slot=%d (first, FIX 62d)", slot);
+      trt_core_log(msg);
+    }
+  }
   return osf ? fflush(osf) : EOF;
 }
 i32 TRT_GUEST_ABI crt_feof(void* gf) {
@@ -2460,7 +2481,15 @@ static pfn__stdio_common_vfprintf trt_real_stdio_common_vfprintf() {
 i32 TRT_GUEST_ABI crt__lock_file_vfs(void* gf) {
   int slot = -1;
   os_file_of(gf, &slot);
-  if (slot >= 0) return 0;
+  if (slot >= 0) {
+    static std::atomic<bool> noted{false};
+    if (!noted.exchange(true)) {
+      char msg[128];
+      snprintf(msg, sizeof(msg), "crt: _lock_file on bridge FILE* slot=%d (first, FIX 62d)", slot);
+      trt_core_log(msg);
+    }
+    return 0;
+  }
   _lock_file((FILE*)gf);
   return 0;
 }
@@ -2484,6 +2513,16 @@ i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
     static std::atomic<bool> real_noted{false};
     if (!real_noted.exchange(true)) {
       trt_core_log("crt: __stdio_common_vfprintf real FILE* passthrough active (FIX 62b/62c)");
+    }
+    // .272 FIX 62d: slot -1 kann auch ein FREIGEGEBENER Bridge-Slot sein
+    // (g_os_files[idx]==0) - der printf faellt dann auf die echte CRT und
+    // scheitert still. Einmal sichtbar machen.
+    static std::atomic<bool> invalid_noted{false};
+    const uintptr_t p = (uintptr_t)gf;
+    const uintptr_t b = (uintptr_t)&g_files[0];
+    if (!invalid_noted.exchange(true) &&
+        p >= b && p < b + (uintptr_t)(k_max_files * sizeof(msvcrt_FILE))) {
+      trt_core_log("crt: printf on INVALIDATED bridge FILE* (freed slot) - dropping to real CRT (FIX 62d)");
     }
     return fn(options, gf, fmt, locale, va);
   }
