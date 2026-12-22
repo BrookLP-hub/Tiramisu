@@ -2569,6 +2569,49 @@ i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
         p >= b && p < b + (uintptr_t)(k_max_files * sizeof(msvcrt_FILE))) {
       trt_core_log("crt: printf on INVALIDATED bridge FILE* (freed slot) - dropping to real CRT (FIX 62d)");
     }
+    // .274 FIX 64: Real-stdout/stderr-Printfs (UL-Warnungen, UL-Konfig-
+    // urierungsfehler, Launcher-Meldungen, die ungefangene Java-Exception)
+    // verschwinden in einer UWP-App spurlos. Dupliziere sie in die VFS-
+    // Capture-Datei Z:/guest-console.log (Pull-Bucket, Agent-lesbar) und
+    // logge die erste fmt-Vorlage - die naechste Runde LIEST die Mel-
+    // dungen, statt die UL-0-Byte-Saga weiter zu raten.
+    if (fmt) {
+      static std::atomic<bool> fmt_noted{false};
+      if (!fmt_noted.exchange(true)) {
+        char fmsg[224];
+        snprintf(fmsg, sizeof(fmsg), "crt: printf REAL file*=%p fmt=%.160s (FIX 64)", gf, fmt);
+        trt_core_log(fmsg);
+      }
+      static void* console_sink = nullptr;
+      static std::atomic<bool> sink_tried{false};
+      if (!sink_tried.exchange(true)) {
+        console_sink = open_vfs_file("Z:/guest-console.log", nullptr, "aN");
+        char smsg[176];
+        snprintf(smsg, sizeof(smsg), "crt: guest console sink %s (Z:/guest-console.log, FIX 64)",
+                 console_sink ? "capturing" : "FAILED");
+        trt_core_log(smsg);
+      }
+      if (console_sink) {
+        static void* real_stdout = nullptr;
+        static void* real_stderr = nullptr;
+        static std::atomic<bool> iob_tried{false};
+        if (!iob_tried.exchange(true)) {
+          typedef void* (*pfn_acrt_iob)(int);
+          HMODULE uc = GetModuleHandleW(L"ucrtbase.dll");
+          pfn_acrt_iob iob = uc ? (pfn_acrt_iob)(void*)GetProcAddress(uc, "__acrt_iob_func") : nullptr;
+          if (iob) { real_stdout = iob(1); real_stderr = iob(2); }
+        }
+        const bool is_std_stream = (gf == real_stdout || gf == real_stderr ||
+                                    (real_stdout == nullptr && real_stderr == nullptr));
+        if (is_std_stream) {
+          static std::atomic<unsigned> captured{0};
+          if (captured.fetch_add(1) < 4096) {
+            crt_vfprintf(console_sink, fmt, va);
+            crt_fflush(console_sink);
+          }
+        }
+      }
+    }
     return fn(options, gf, fmt, locale, va);
   }
   return vfprintf((FILE*)gf, fmt, (va_list)va);
