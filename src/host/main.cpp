@@ -6844,10 +6844,26 @@ static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
   // guest thread) traps the OS flipping the TLS array ON the write.
   // Handle it first: revert foreign flips before a single guest
   // instruction can run through the small foreign array.
-  if (code == STATUS_SINGLE_STEP &&
-      trt_tls_flip_trap((void*)(ep->ContextRecord ? ep->ContextRecord->Rip : 0))) {
-    if (ep->ContextRecord) ep->ContextRecord->Dr6 = 0;
-    return EXCEPTION_CONTINUE_EXECUTION;
+  if (code == STATUS_SINGLE_STEP) {
+    // .280 FIX 70: Die .34-Runde bewies einen LIVE-LOCK am VM-Thread:
+    // seine erste Gast-Betreuung (Trampoline-Swap) triegger den TEB+0x58-
+    // Watchpoint, und das Loggen/Dispatch INNERHALB der Trap-Behandlung
+    // re-triggert ihn REKURSIV (Trap -> tlsdbg/Gast-Dispatch -> Swap-
+    // Schreibvorgang -> Trap ...) - der Thread drehte ab ~2.55s endlos
+    // (exakt der deterministische Logging-Todespunkt), waehrend die JVM
+    // weiterlief. Idiom: L0 im CONTEXT clearen, BEVOR der Handler laeuft
+    // (das OS wendet es beim Continue an) - der re-ausgefuehrte Swap-
+    // Schreibvorgang UND jede verschachtelte Dispatch waehrend der
+    // Behandlung koennen nicht erneut triggern. Der Fix-46-Epoch-Sync
+    // re-armiert den Watchpoint beim naechsten TLS-Epoch-Wechsel; bis
+    // dahin faellt dieser Thread auf die Fault-Reparatur (Fix 41)
+    // zurueck. Ein Schuss, keine Schleife.
+    if (ep->ContextRecord) ep->ContextRecord->Dr7 &= ~1u;
+    if (trt_tls_flip_trap((void*)(ep->ContextRecord ? ep->ContextRecord->Rip : 0))) {
+      if (ep->ContextRecord) ep->ContextRecord->Dr6 = 0;
+      return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if (ep->ContextRecord) ep->ContextRecord->Dr7 |= 1u;  // not our trap: keep armed
   }
   // .243 FIX 41: the OS TLS machinery can re-point TEB+0x58 at a small
   // foreign array mid-guest-run; the guest's next high static-TLS read
