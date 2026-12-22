@@ -1073,6 +1073,7 @@ void* TRT_STDCALL trt_VirtualAlloc(void* addr, u64 bytes, u32 type, u32 prot) {
     const size_t span = (size_t)((raw - page) + (bytes ? bytes : 4096ULL));
     const size_t sz = (span + 4095ULL) & ~(size_t)4095ULL;
     bool ok = false;
+    bool auto_registered = false;  // FIX 69
     // bytes in the range not yet committed — the only bytes this call may
     // charge. Re-committing already-committed pages (Mono/Unity do this
     // routinely) must not double-charge the ledger.
@@ -1088,7 +1089,36 @@ void* TRT_STDCALL trt_VirtualAlloc(void* addr, u64 bytes, u32 type, u32 prot) {
             return reinterpret_cast<void*>(page);
           fresh = sz - va_committed_in_locked(r, page, page + sz);
         }
+      } else {
+        // .279 FIX 69: Fixed-Address-COMMIT ohne bekannte Region. Die
+        // JDK-Stack-Guard-Kommits (16 KB RW an fester, aus TEB-Stack-
+        // daten abgeleiteter Adresse) fielen hier durch: 487 -> die
+        // .33-Runde loggte 'Attempt to allocate stack guard pages
+        // failed' fuer JEDEN JVM-Thread => JVM-Threads liefen OHNE
+        // Guardpages. Ein Stapelueberlauf trampelt dann STILL in
+        // Nachbarspeicher statt zu faulten - die bisher beste Erk-
+        // laerung fuer die Wild-Write-Klasse (u.a. das deterministische
+        // Nullen der UL-Tagset-Level bei ~2.55s, Mitten im Boot,
+        // waehrend die JVM weiterlaeuft). Region nachregistrieren und
+        // den Commit durchziehen statt 487. Konflikt-Faelle (idx >= 0,
+        // aber Range ausserhalb) bleiben 487 wie bisher.
+        va_region nr{};
+        nr.base = page;
+        nr.size = sz;
+        nr.alloc_prot = pclean;
+        nr.extents.push_back({page, sz, 0x1000u, pclean, false, va_backing::eager});
+        g_va.push_back(nr);
+        ok = true;
+        fresh = sz;
+        auto_registered = true;
       }
+    }
+    if (auto_registered) {
+      char gmsg[200];
+      snprintf(gmsg, sizeof(gmsg),
+               "kernel32: VirtualAlloc fixed-commit %lluKB @%p auto-registered (FIX 69, was 487)",
+               (unsigned long long)(sz >> 10), (void*)page);
+      trt_core_log(gmsg);
     }
     if (!ok) {
       set_err_for_current_thread(487);  // INVALID_ADDRESS
