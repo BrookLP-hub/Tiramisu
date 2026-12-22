@@ -382,12 +382,33 @@ static void sync_thread_tls_state() {
     void** next = (void**)calloc(target_cap, sizeof(void*));
     if (!next) return;
     void** retired = ts.slots;
+    const size_t old_cap = ts.cap;  // FIX 72: capture before overwrite
     if (retired) {
       memcpy(next, retired, ts.cap * sizeof(void*));
       ts.retired_arrays.push_back(retired);
     }
     ts.slots = next;
     ts.cap = target_cap;
+    // .282 FIX 72: Die .36-Runde bewies per printf-Call-Heartbeat
+    // (KEIN 2. Herzschlag - gesamt < 513 Aufrufe): die JVM HOERT bei
+    // ~2.54s auf, UL-Nachrichten UEBERHAUPT zu versuchen (Emission
+    // stoppt JVM-intern), exakt an der VM-Thread-Erzeugungsgrenze.
+    // Primaerer Verdacht: die TLS grow/retire-Maschinerie laeuft
+    // genau dort (neuer Thread materialisiert) und schaedigt den
+    // JavaMain-Kontext (z.B. statischer TLS-Slot von Thread::current -
+    // garbage-basierte Schreibvorgaenge koennen die UL-Tagset-Level
+    // nullen). JEDER grow/retire wird sichtbar (tid, alt->neu) -
+    // taucht ein Grow zur Todeszeit auf, ist der Mechanismus benannt.
+    static std::atomic<unsigned> s_grow_logged{0};
+    if (s_grow_logged.fetch_add(1) < 16) {
+      char gm[192];
+      snprintf(gm, sizeof(gm),
+               "TLS grow: tid=%lu cap %llu -> %llu retired=%p (FIX 72)",
+               (unsigned long)::GetCurrentThreadId(),
+               (unsigned long long)old_cap, (unsigned long long)target_cap,
+               (void*)retired);
+      trt_core_log(gm);
+    }
 #if defined(_WIN32)
     {
       // .244 FIX 42: keep the TLS-free tid->slots registry current so the
