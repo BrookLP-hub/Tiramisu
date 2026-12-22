@@ -316,7 +316,18 @@ jobs:
           wc -c maps/*
           git add -A maps
           git commit -m "Symbol-Map ${{ github.sha }}"
-          git push origin ci-logs
+          # .276 FIX 66: Der .32-Doppellauf (zwei Commits => zwei Runs,
+# beide bauen) lieferte ein ci-logs-Push-Rennen: der zweite Push wurde
+# mit non-fast-forward abgelehnt und der Lauf lief ROT, obwohl Build
+# und Release erfolgreich waren. Race-sicher: pull --rebase + Retry.
+if ! git push origin ci-logs; then
+  for i in 1 2 3; do
+    echo "push rejected, retry $i with pull --rebase"
+    git fetch --depth 1 origin +ci-logs:refs/remotes/origin/ci-logs
+    git rebase refs/remotes/origin/ci-logs || { git rebase --abort; break; }
+    git push origin ci-logs && break
+  done
+fi
 
       - name: Job-Log fuer den Agent auf ci-logs-Branch pushen
         if: failure()
@@ -350,4 +361,15 @@ jobs:
           echo "Run ${{ github.run_id }} (SHA ${{ github.sha }}) fehlgeschlagen" > "logs/${{ github.run_id }}/README.md" || true
           git add -A logs || true
           git commit -m "CI-Log Run ${{ github.run_id }}" || true
-          git push origin ci-logs || echo "push fehlgeschlagen" >&2
+          # .276 FIX 66: Der .32-Doppellauf (zwei Commits => zwei Runs,
+# beide bauen) lieferte ein ci-logs-Push-Rennen: der zweite Push wurde
+# mit non-fast-forward abgelehnt und der Lauf lief ROT, obwohl Build
+# und Release erfolgreich waren. Race-sicher: pull --rebase + Retry.
+if ! git push origin ci-logs; then
+  for i in 1 2 3; do
+    echo "push rejected, retry $i with pull --rebase"
+    git fetch --depth 1 origin +ci-logs:refs/remotes/origin/ci-logs
+    git rebase refs/remotes/origin/ci-logs || { git rebase --abort; break; }
+    git push origin ci-logs && break
+  done
+fi || echo "push fehlgeschlagen" >&2
