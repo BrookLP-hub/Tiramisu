@@ -2464,6 +2464,28 @@ extern "C" char* trt_gap_cwd(void) { return g_cwd; }
 // MODULEENTRY32W.szExePath for the main module reads this)
 extern "C" const char* trt_gap_exepath(void) { return g_exepath; }
 
+std::atomic<unsigned> g_jdk_file_trace{0};
+
+void trace_jdk_file(const char* api, const u16* name, const char* verdict) {
+  if (!name) return;
+  const u32 saved_error = err_ref_for_current_thread();
+  char path[512];
+  if (trt_utf16_to_utf8(name, path, sizeof(path)) != 0 || !strstr(path, "jdk25")) {
+    err_ref_for_current_thread() = saved_error;
+    return;
+  }
+  const unsigned n = g_jdk_file_trace.fetch_add(1, std::memory_order_relaxed);
+  if (n >= 64) {
+    err_ref_for_current_thread() = saved_error;
+    return;
+  }
+  char line[768];
+  snprintf(line, sizeof(line), "kernel32: file-trace %s path='%.500s' %s (FIX 84)",
+           api, path, verdict);
+  trt_core_log(line);
+  err_ref_for_current_thread() = saved_error;
+}
+
 } // namespace
 
 void trt_bridge_set_exe_path(const char* zpath) {
@@ -2582,6 +2604,7 @@ void* TRT_STDCALL trt_CreateFileW(const u16* name, u32 access, u32 share,
                                   void* tmpl) {
   (void)share; (void)sa; (void)tmpl;
   if (!name) return (void*)(uintptr_t)-1;
+  trace_jdk_file("CreateFileW", name, "enter");
   // HID device paths (\\?\HID#VID_... / \\.\HID#...) open the
   // synthesized HID devices in bridge_hid.cpp, not a VFS file.
   {
@@ -2643,6 +2666,7 @@ void* TRT_STDCALL trt_CreateFileW(const u16* name, u32 access, u32 share,
   }
   if (trt_vfs_resolve_utf16_rw(name, for_write, host, sizeof(host)) != 0) {
     err_ref_for_current_thread() = 3; // PATH_NOT_FOUND
+    trace_jdk_file("CreateFileW", name, "resolve-fail");
     return (void*)(uintptr_t)-1;
   }
   int is_directory = 0;
@@ -2806,6 +2830,7 @@ void* TRT_STDCALL trt_CreateFileW(const u16* name, u32 access, u32 share,
              host, raw_guest, access, disp, write, flags, cf_is_dir, open_errno,
              bad_idx, bad_cu[0], bad_cu[1], bad_cu[2], bad_cu[3]);
     trt_core_log(plog);
+    trace_jdk_file("CreateFileW", name, "open-fail");
     return (void*)(uintptr_t)-1;
   }
   if (for_write) trt_vfs_mark_z_deleted_utf16(name, 0, 0);
@@ -2814,7 +2839,10 @@ void* TRT_STDCALL trt_CreateFileW(const u16* name, u32 access, u32 share,
   char succ_log[1100];
   snprintf(succ_log, sizeof(succ_log), "kernel32: CreateFileW opened '%s' (host: '%s')", vpath, host);
   trt_core_log(succ_log);
-  return file_alloc(os, write ? 'w' : 'r', vpath);
+  void* handle = file_alloc(os, write ? 'w' : 'r', vpath);
+  trace_jdk_file("CreateFileW", name,
+                 handle == (void*)(uintptr_t)-1 ? "alloc-fail" : "open-ok");
+  return handle;
 }
 
 // mmap fast path for large positional reads (defined below; shared with
@@ -10467,7 +10495,13 @@ void TRT_STDCALL trt_WakeConditionVariable(void* cv) {
 void* TRT_STDCALL trt_FindFirstFileExW(const u16* name, u32 level, void* info,
                                        u32 search_op, void* extra, u32 flags) {
   (void)level; (void)search_op; (void)extra; (void)flags;
-  return find_first_file(name, info);
+  trace_jdk_file("FindFirstFileExW", name, "enter");
+  void* result = find_first_file(name, info);
+  char verdict[96];
+  snprintf(verdict, sizeof(verdict), "ret=%p gle=%u", result,
+           (unsigned)err_ref_for_current_thread());
+  trace_jdk_file("FindFirstFileExW", name, verdict);
+  return result;
 }
 
 int TRT_STDCALL trt_FindNextFileW(void* handle, void* info) {
@@ -10511,7 +10545,13 @@ int TRT_STDCALL trt_FindClose(void* handle) {
 }
 
 void* TRT_STDCALL trt_FindFirstFileW(const u16* name, void* info) {
-  return find_first_file(name, info);
+  trace_jdk_file("FindFirstFileW", name, "enter");
+  void* result = find_first_file(name, info);
+  char verdict[96];
+  snprintf(verdict, sizeof(verdict), "ret=%p gle=%u", result,
+           (unsigned)err_ref_for_current_thread());
+  trace_jdk_file("FindFirstFileW", name, verdict);
+  return result;
 }
 
 }
@@ -10698,6 +10738,7 @@ int TRT_STDCALL trt_FindNextFileA(void* handle, void* info) {
 int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info) {
   if (!name || !info) return 0;
   (void)level;
+  trace_jdk_file("GetFileAttributesExW", name, "enter");
   int is_dir = 0;
   u64 sz = 0;
   // If an overlaid write file exists (e.g. in C:\_d_write or C:\_z_write),
@@ -10712,6 +10753,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
       d[7] = (u32)(sz >> 32);
       d[8] = (u32)(sz & 0xFFFFFFFFu);
     }
+    trace_jdk_file("GetFileAttributesExW", name, "stat-ok");
     return 1;
   }
   // Disc images answer from their own records: a size query never extracts
@@ -10739,6 +10781,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
     if (!trt_vfs_remote_active() ||
         !trt_vfs_remote_stat_utf16(name, &sz, &is_dir)) {
       err_ref_for_current_thread() = 2;  // FILE_NOT_FOUND
+      trace_jdk_file("GetFileAttributesExW", name, "stat-fail");
       return 0;
     }
   }
@@ -10751,6 +10794,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
     d[7] = (u32)(sz >> 32);          // nFileSizeHigh (+28)
     d[8] = (u32)(sz & 0xFFFFFFFFu);  // nFileSizeLow (+32)
   }
+  trace_jdk_file("GetFileAttributesExW", name, "stat-ok");
   return 1;
 }
 
