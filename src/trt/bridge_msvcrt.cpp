@@ -9643,3 +9643,33 @@ void* trt_crt_vfs_override(const char* module, const char* sym) {
   return nullptr;
 }
 
+void trt_crt_vfs_trace(const char* route, const char* module, const char* sym,
+                       void* resolved) {
+  if (!route || !module || !sym) return;
+  static const char* const k_names[] = {
+      "fopen", "_wfopen", "_open", "_wopen", "_fdopen", "_wfdopen",
+      "fclose", "rename", "_wrename", "vfprintf", "__stdio_common_vfprintf",
+      "fwrite", "fflush", "_lock_file", "_unlock_file",
+  };
+  bool wanted = false;
+  for (const char* name : k_names) {
+    if (strcmp(sym, name) == 0) {
+      wanted = true;
+      break;
+    }
+  }
+  if (!wanted) return;
+  void* override_fn = trt_crt_vfs_override(module, sym);
+  static std::atomic<unsigned> s_static{0}, s_delay{0}, s_gpa{0};
+  std::atomic<unsigned>* counter = &s_gpa;
+  if (strcmp(route, "STATIC") == 0) counter = &s_static;
+  else if (strcmp(route, "DELAY") == 0) counter = &s_delay;
+  if (counter->fetch_add(1, std::memory_order_relaxed) >= 128) return;
+  const char* verdict = !override_fn ? "NO-OVERRIDE"
+                       : resolved == override_fn ? "MATCH" : "BYPASS";
+  char line[384];
+  snprintf(line, sizeof(line), "crtbind: %s %s!%s resolved=%p override=%p %s",
+           route, module, sym, resolved, override_fn, verdict);
+  trt_core_log(line);
+}
+

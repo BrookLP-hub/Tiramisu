@@ -3842,7 +3842,10 @@ void* TRT_STDCALL trt_GetProcAddress(void* handle, const char* name) {
       err_ref_for_current_thread() = 6;  // ERROR_INVALID_HANDLE
       return nullptr;
     }
-    if (void* fn = trt_resolve_export(mod, by_ordinal ? nullptr : name, ordinal)) return fn;
+    if (void* fn = trt_resolve_export(mod, by_ordinal ? nullptr : name, ordinal)) {
+      trt_crt_vfs_trace("GPA", mod, by_ordinal ? nullptr : name, fn);
+      return fn;
+    }
     char ordinal_name[16];
     if (by_ordinal) snprintf(ordinal_name, sizeof(ordinal_name), "#%u", unsigned(ordinal));
     char line[256];
@@ -3882,12 +3885,12 @@ void* TRT_STDCALL trt_GetProcAddress(void* handle, const char* name) {
   // Resolve forwarded exports with the same lookup rules as direct probes.
   void* fn = trt_pe_find_export(trt_runtime_backend(), trt_runtime_export_resolver(),
                                img, by_ordinal ? nullptr : name, ordinal);
+  const char* modname = trt_images_name(handle);
   if (!fn) {
     // Log it exactly like the synthetic-handle branch above: a failed
     // dynamic lookup against a REAL image used to be silent, which is
     // how the exit-127 cluster (Unity resolving from UnityPlayer.dll,
     // then exiting) stayed nameless in telemetry.
-    const char* modname = trt_images_name(handle);
     char ordinal_name[16];
     if (by_ordinal)
       snprintf(ordinal_name, sizeof(ordinal_name), "#%u", unsigned(ordinal));
@@ -3902,6 +3905,7 @@ void* TRT_STDCALL trt_GetProcAddress(void* handle, const char* name) {
     trt_core_log(line);
     err_ref_for_current_thread() = 127;  // ERROR_PROC_NOT_FOUND
   }
+  trt_crt_vfs_trace("GPA", modname, by_ordinal ? nullptr : name, fn);
   return fn;
 }
 

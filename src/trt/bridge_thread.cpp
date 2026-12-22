@@ -2574,9 +2574,12 @@ u64 TRT_STDCALL trt_CreateThread(void* attrs, void* stack_size, void* routine,
   {
     // thread provenance: pairs with the CS-stall probe's owner_tid so a
     // wedge can be traced back to the routine that created the owner.
-    char tline[128];
-    snprintf(tline, sizeof(tline), "thread: CreateThread tid=%u routine=%p param=%p",
-             child_tid, routine, param);
+    char tline[224];
+    snprintf(tline, sizeof(tline),
+             "thread: CreateThread tid=%u routine=%p param=%p flags=0x%x stack=%llu ms=%llu",
+             child_tid, routine, param, flags,
+             (unsigned long long)(uintptr_t)stack_size,
+             (unsigned long long)trt_GetTickCount64());
     trt_core_log(tline);
   }
 
@@ -2612,9 +2615,10 @@ u64 TRT_STDCALL trt_CreateThread(void* attrs, void* stack_size, void* routine,
   }
 
 #if defined(_WIN32)
+  const u32 host_flags = flags & (CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION);
   DWORD win_tid = 0;
   HANDLE t = ::CreateThread(nullptr, (SIZE_T)host_stack, &win_thread_trampoline,
-                            (LPVOID)(uintptr_t)obj, suspended ? CREATE_SUSPENDED : 0u, &win_tid);
+                            (LPVOID)(uintptr_t)obj, host_flags, &win_tid);
   if (!t) {
     const DWORD err = GetLastError();
     trt_mem_budget_discharge_va(stack_va);
@@ -2639,9 +2643,12 @@ u64 TRT_STDCALL trt_CreateThread(void* attrs, void* stack_size, void* routine,
     }
   }
   {
-    char tline[96];
-    snprintf(tline, sizeof(tline), "thread: CreateThread win_tid=%u guest_tid=%u routine=%p",
-             (u32)win_tid, child_tid, routine);
+    char tline[224];
+    snprintf(tline, sizeof(tline),
+             "thread: CreateThread win_tid=%u guest_tid=%u routine=%p host_flags=0x%x host_stack=%llu ms=%llu",
+             (u32)win_tid, child_tid, routine, host_flags,
+             (unsigned long long)host_stack,
+             (unsigned long long)trt_GetTickCount64());
     trt_core_log(tline);
   }
   if (tid) *tid = (u32)win_tid;
@@ -4121,13 +4128,13 @@ u32 TRT_STDCALL trt_ResumeThread(u64 thread) {
     static unsigned s_resume_logged = 0;
     if (s_resume_logged < 32) {
       ++s_resume_logged;
-      char rl[160];
-      snprintf(rl, sizeof(rl), "thread: ResumeThread obj=0x%llx -> prev_count=%u",
-               (unsigned long long)thread, prev_count);
+      char rl[192];
+      snprintf(rl, sizeof(rl), "thread: ResumeThread obj=0x%llx -> prev_count=%u ms=%llu",
+               (unsigned long long)thread, prev_count,
+               (unsigned long long)trt_GetTickCount64());
       trt_core_log(rl);
     }
   }
-  if (prev_count == 1) ::Sleep(500);  // .205: 100ms insufficient (.204) -- worker does zero allocs after entering routine, needs more init time (or is blocked; 500ms distinguishes)
   return prev_count;
 #else
   std::lock_guard<std::mutex> lk(g_obj_mu);

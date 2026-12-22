@@ -1378,6 +1378,7 @@ static int map_pe_for_dll(const trt_backend* be, const trt_resolver* rs,
                    pe_sym_display(sym_name, ordinal, symbuf, sizeof(symbuf)));
           return fail(&img, be, TRT_ERR_IMPORT, det);
         }
+        trt_crt_vfs_trace("STATIC", mod_name, sym_name, fn);
         memcpy(img.base + t, &fn, 8);  // bind IAT
         {  // .151 diagnostic: log EVERY bind (was first-symbol-only),
            // so a hanging DllMain's import surface is visible.
@@ -1589,6 +1590,7 @@ static int map_pe_for_dll(const trt_backend* be, const trt_resolver* rs,
           sym_name = (const char*)(img.base + thunk + 2);
         }
         void* fn = rs->resolve(rs->user, mod_name, sym_name, ordinal);
+        trt_crt_vfs_trace("DELAY", mod_name, sym_name, fn);
         if (!fn && !strict) {
           // Dynamic API Blanket: synthesize intelligent adaptive thunk with deduced return value
           fn = trt_dynamic_synthesize_api(mod_name, sym_name, ordinal);

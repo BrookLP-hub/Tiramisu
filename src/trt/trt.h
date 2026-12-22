@@ -346,6 +346,8 @@ void trt_bridge_new_thread_id(u32 id);
 // binding. Used by the PE loader to rebind guest CRT file-path imports so
 // the guest VFS (Z:\, D:\, save overlay) stays visible to guest CRT calls.
 void* trt_crt_vfs_override(const char* module, const char* sym);
+void trt_crt_vfs_trace(const char* route, const char* module, const char* sym,
+                       void* resolved);
 
 void trt_vfs_mount(const char* drive_prefix, const char* host_path);
 // Translate a mounted host path back to its Windows guest path.
