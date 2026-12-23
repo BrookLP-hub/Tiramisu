@@ -1617,7 +1617,13 @@ int TRT_GUEST_ABI trt_SetupDiEnumDeviceInfo(void* dev_info, u32 index, void* dat
     fix89_return(0);
     return 0;
   }
-  if (d->cb_size != sizeof(sp_devinfo_data)) {
+  // Fix 90 (.300): Der 64-Bit-Gast (x64-SDL) legt SP_DEVINFO_DATA mit
+  // 8-Byte-ULONG_PTR Reserved an => sizeof 32, nicht 28. Die .54-Session
+  // bewies den Folgeschaden: cb_size=32 wurde mit err=87 abgewiesen und
+  // der Gast enumerierte index 0..358 Mio+ endlos (nie 259, nie Destroy,
+  // 1,6 GiB tiramisu.log in 150 s). 28 bleibt akzeptiert (32-Bit-Form),
+  // alles andere weiterhin err=87.
+  if (d->cb_size != sizeof(sp_devinfo_data) && d->cb_size != 32) {
     hid_set_error(87);
     fix89_return(0);
     return 0;
@@ -1636,6 +1642,10 @@ int TRT_GUEST_ABI trt_SetupDiEnumDeviceInfo(void* dev_info, u32 index, void* dat
   d->class_guid = kGuidHid;
   d->dev_inst = hid_devinst_for(idx);
   d->reserved = 0;
+  // Fix 90 (.300): Bei der x64-Form (cb_size=32) belegt Reserved die
+  // Bytes 24-31 (ULONG_PTR) - den oberen Teil nullen, der Gast kann dort
+  // Muell stehen haben.
+  if (d->cb_size == 32) *(u32*)((u8*)d + 28) = 0;
   fix89_return(1);
   return 1;
 }

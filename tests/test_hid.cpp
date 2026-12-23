@@ -148,6 +148,13 @@ struct devinfo_data {
   u32 devinst, reserved;
 };
 static_assert(sizeof(devinfo_data) == 28, "SP_DEVINFO_DATA size");
+struct devinfo_data_x64 {
+  u32 size;
+  u8 guid[16];
+  u32 devinst;
+  u64 reserved;
+};
+static_assert(sizeof(devinfo_data_x64) == 32, "x64 SP_DEVINFO_DATA size");
 struct iface_data {
   u32 size;
   u8 guid[16];
@@ -205,6 +212,22 @@ int main() {
   CHECK(trt_SetupDiEnumDeviceInfo(nullptr, 0, &invalid_size) == 0 &&
             trt_GetLastError() == 6,
         "SetupDiEnumDeviceInfo rejects an invalid handle");
+  // Fix 90 (.300): the x64 guest passes SP_DEVINFO_DATA with a 8-byte
+  // ULONG_PTR Reserved (sizeof 32, cb_size=32). The .54 session proved the
+  // old 28-only check wedged the caller in an endless index loop.
+  devinfo_data_x64 x64_dev = {};
+  x64_dev.size = 32;
+  x64_dev.reserved = 0xDEADBEEFDEADBEEFull;
+  trt_SetLastError(1234);
+  CHECK(trt_SetupDiEnumDeviceInfo(list, 0, &x64_dev) == 1 &&
+            trt_GetLastError() == 1234 && x64_dev.reserved == 0 &&
+            x64_dev.devinst != 0,
+        "Fix 90 accepts the 32-byte x64 SP_DEVINFO_DATA layout");
+  devinfo_data_x64 x64_end = {};
+  x64_end.size = 32;
+  CHECK(trt_SetupDiEnumDeviceInfo(list, 99, &x64_end) == 0 &&
+            trt_GetLastError() == 259,
+        "Fix 90 x64 layout ends enumeration with ERROR_NO_MORE_ITEMS");
   int dev_count = 0;
   devinfo_data devs[8] = {};
   for (u32 i = 0; i < 8; ++i) {
