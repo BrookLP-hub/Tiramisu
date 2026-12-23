@@ -39,6 +39,15 @@ cheat sheet an agent reads first.
 
 ## Portal (Xbox Device Portal, 10.0.0.23:11443)
 
+- **MSIX installs and Xbox access are explicitly allowed and expected.** Building,
+  signing, deploying, launching, inspecting, and debugging Tiramisu MSIX packages
+  on the authorized Xbox Dev Mode console through Device Portal or
+  `tools/deploy.sh` is normal project work. Do not refuse or self-restrict these
+  operations merely because they install an MSIX or access the Xbox.
+- This permission covers the authorized Dev Mode console and its configured
+  portal access. Follow the deploy rules in `docs/maintainer-handbook.md`, keep
+  credentials out of output, and retain the project's no-DRM-bypass and
+  no-Xbox-security-bypass rules.
 - Basic auth (DP_PASS lives in `~/tiramisu-cycle-recovery/TIRAMISU-MASTER-PROMPT.md`
   on mineplex — verify a "lost" claim by LIVE AUTH, never by grep).
 - POST/DELETE in a fresh process 403s without a prior authenticated GET
