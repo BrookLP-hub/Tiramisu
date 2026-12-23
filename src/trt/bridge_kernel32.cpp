@@ -4749,6 +4749,11 @@ bool find_advance_win(int slot, void* info) {
           char fnm[260];
           find_win_name_utf8(native_fd, fnm, sizeof(fnm));
           if (find_skip_dot(fnm)) continue;
+          // Fix 97: shadow scan honours D-marks (see find_advance_posix).
+          char child[1024];
+          if (c.z_rel[0]) snprintf(child, sizeof(child), "%s/%s", c.z_rel, fnm);
+          else snprintf(child, sizeof(child), "%s", fnm);
+          if (trt_vfs_is_z_deleted_rel(child, 1)) continue;
           find_seen_push(c, fnm);
         }
         memcpy(info, &native_fd, sizeof(WIN32_FIND_DATAW));
@@ -4842,6 +4847,16 @@ bool find_advance_posix(int slot, void* info, char* matched_name,
       }
       if (find_skip_dot(e->d_name)) continue;
       if (!find_match(c.pattern, e->d_name)) continue;
+      // Fix 97: the shadow scan must honour D-marks like the mod and ro
+      // scans already do. A deleted-marked shadow leftover must not be
+      // offered to the guest while every stat/open layer answers "gone"
+      // - that pair is what the unpacker walk died on.
+      if (c.is_z) {
+        char child[1024];
+        if (c.z_rel[0]) snprintf(child, sizeof(child), "%s/%s", c.z_rel, e->d_name);
+        else snprintf(child, sizeof(child), "%s", e->d_name);
+        if (trt_vfs_is_z_deleted_rel(child, 1)) continue;
+      }
       if (c.is_z) find_seen_push(c, e->d_name);
       struct stat st;
       char fullp[1100];
@@ -5161,9 +5176,21 @@ void* find_first_file(const u16* name, void* found) {
       trt_vfs_resolve_z_pair_utf16(wdir, ov, sizeof(ov), ro, sizeof(ro),
                                    zrel, sizeof(zrel)) == 0;
   if (is_z) {
-    if (zrel[0] && trt_vfs_is_z_deleted_rel(zrel, 0)) {
-      err_ref_for_current_thread() = 3;
-      return (void*)(uintptr_t)-1;
+    if (zrel[0]) {
+      // Fix 97: the deleted/whited-out check must honour the REAL write-
+      // overlay existence. The old hardcoded is_z_deleted_rel(zrel, 0)
+      // answered "deleted" for every subdirectory under a guest-created
+      // (opaque-marked) parent even when the shadow dir exists - while the
+      // parent enumeration still offered the entry, the exact pair that
+      // killed the unpacker walk (NoSuchFileException at
+      // files\SECT\DRGN0.BIN\2554\0, 2026-12-23).
+      int ov_dir = 0;
+      const bool ov_here = ov[0] && trt_vfs_stat(ov, &ov_dir, nullptr) == 0 &&
+                          ov_dir;
+      if (trt_vfs_is_z_deleted_rel_ov(zrel, ov_here ? 1 : 0)) {
+        err_ref_for_current_thread() = 3;
+        return (void*)(uintptr_t)-1;
+      }
     }
   } else {
     if (trt_vfs_resolve_utf16(wdir, host, sizeof(host)) != 0)
@@ -5304,9 +5331,19 @@ void* find_first_file(const u16* name, void* found) {
       char fnm[260];
       find_win_name_utf8(native_fd, fnm, sizeof(fnm));
       if (!find_skip_dot(fnm)) {
-        find_seen_push(c, fnm);
-        memcpy(found, &native_fd, sizeof(WIN32_FIND_DATAW));
-        return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+        // Fix 97: shadow scan honours D-marks (see find_advance_posix).
+        bool delmark = false;
+        if (is_z) {
+          char child[1024];
+          if (zrel[0]) snprintf(child, sizeof(child), "%s/%s", zrel, fnm);
+          else snprintf(child, sizeof(child), "%s", fnm);
+          delmark = trt_vfs_is_z_deleted_rel(child, 1) != 0;
+        }
+        if (!delmark) {
+          find_seen_push(c, fnm);
+          memcpy(found, &native_fd, sizeof(WIN32_FIND_DATAW));
+          return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+        }
       }
       if (find_advance_win(slot, found)) {
         return (void*)(uintptr_t)(0x88800000u | (u32)slot);

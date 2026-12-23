@@ -23,6 +23,7 @@
 - If the host kernel provides no working soft-dirty bits, `GetWriteWatch` fails named with `ERROR_INVALID_PARAMETER` and returns no fabricated dirty addresses. Affected GC users must take the documented MPROTECT_VDB fallback.
 - FindFirstFile now answers an EXISTING but EMPTY directory the Windows way — with the `.` pseudo-entry instead of `ERROR_FILE_NOT_FOUND` — so JDK-NIO `Files.walk` on a freshly created directory no longer throws `NoSuchFileException` (the measured Severed Chains unpacker blocker). No-match patterns like `*.txt` keep the honest error. Offline VFS evidence, not a hardware compatibility claim.
 - CRT `_mkdir`/`_wmkdir` now preserve existing Z: read-view directories instead of replacing them with an empty write shadow: they return `EEXIST`, clear stale marks, and keep base enumeration visible. This is offline VFS evidence for the Severed Chains mod-directory investigation targeting Series S Dev Mode UWP/MSIX, not a hardware compatibility claim.
+- Z: directory opens now honour the real write-shadow existence in the deleted/whiteout check, and directory listings no longer offer D-marked shadow leftovers. Before, the parent listing offered a subdirectory under a guest-created (opaque-marked) parent while its open answered `ERROR_PATH_NOT_FOUND` — the measured `NoSuchFileException` that killed the Severed Chains unpacker at `files\SECT\DRGN0.BIN\2554\0`. Offline VFS evidence, not a hardware compatibility claim.
 
 ## Verified games
 
