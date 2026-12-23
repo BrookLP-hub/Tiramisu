@@ -12,6 +12,8 @@ extern "C" {
 int trt_bridge_register_hid(void);
 int trt_bridge_register_kernel32(void);
 int trt_hid_try_open(const u16* path, void** handle_out);
+u32 TRT_STDCALL trt_GetLastError(void);
+void TRT_STDCALL trt_SetLastError(u32 e);
 }
 using trt_HidD_GetAttributes_t = int (TRT_GUEST_ABI *)(void* dev, void* attrib);
 static trt_HidD_GetAttributes_t trt_HidD_GetAttributes = nullptr;
@@ -186,6 +188,23 @@ int main() {
   void* list = trt_SetupDiGetClassDevsW(hid_guid, nullptr, nullptr, 0x12u);
   CHECK(list != nullptr && list != (void*)-1, "SetupDiGetClassDevsW returns a list");
   if (!list || list == (void*)-1) { printf("\nRESULT: FAILURES\n"); return 1; }
+  devinfo_data telemetry_dev = {};
+  telemetry_dev.size = 28;
+  trt_SetLastError(1234);
+  CHECK(trt_SetupDiEnumDeviceInfo(list, 0, &telemetry_dev) == 1 &&
+            trt_GetLastError() == 1234,
+        "Fix 89 logging preserves LastError on success");
+  CHECK(trt_SetupDiEnumDeviceInfo(list, 0, nullptr) == 0 &&
+            trt_GetLastError() == 87,
+        "SetupDiEnumDeviceInfo rejects null data with ERROR_INVALID_PARAMETER");
+  devinfo_data invalid_size = {};
+  invalid_size.size = 27;
+  CHECK(trt_SetupDiEnumDeviceInfo(list, 0, &invalid_size) == 0 &&
+            trt_GetLastError() == 87,
+        "SetupDiEnumDeviceInfo rejects an invalid cb_size");
+  CHECK(trt_SetupDiEnumDeviceInfo(nullptr, 0, &invalid_size) == 0 &&
+            trt_GetLastError() == 6,
+        "SetupDiEnumDeviceInfo rejects an invalid handle");
   int dev_count = 0;
   devinfo_data devs[8] = {};
   for (u32 i = 0; i < 8; ++i) {
@@ -194,6 +213,11 @@ int main() {
     ++dev_count;
   }
   CHECK(dev_count == 3, "SetupDiEnumDeviceInfo finds 3 devices (keyboard, mouse, pad 0)");
+  devinfo_data end_dev = {};
+  end_dev.size = 28;
+  CHECK(trt_SetupDiEnumDeviceInfo(list, 99, &end_dev) == 0 &&
+            trt_GetLastError() == 259,
+        "SetupDiEnumDeviceInfo reports ERROR_NO_MORE_ITEMS");
 
   // Per-device: interface enumeration, detail path, open, attributes.
   int kbd_found = 0, mouse_found = 0, pad_found = 0;
@@ -362,6 +386,9 @@ int main() {
 
   CHECK(trt_SetupDiDestroyDeviceInfoList(list) == 1,
         "SetupDiDestroyDeviceInfoList succeeds");
+  CHECK(trt_SetupDiDestroyDeviceInfoList(list) == 0 &&
+            trt_GetLastError() == 6,
+        "SetupDiDestroyDeviceInfoList rejects a destroyed handle");
 
   printf("\nRESULT: %s\n", failures ? "FAILURES" : "ALL PASS");
   return failures ? 1 : 0;

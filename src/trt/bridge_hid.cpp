@@ -53,7 +53,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include "trt.h"
+#include "thunk.h"
 #include "bridge_hid.h"
 #include "input.h"
 #include "pe_exports.h"
@@ -1507,11 +1509,47 @@ void* TRT_GUEST_ABI trt_SetupDiCreateDeviceInfoList(const void* cls_guid, void* 
   if (h == (void*)(uintptr_t)-1) hid_set_error(87);
   return h;
 }
+extern "C" u32 TRT_STDCALL trt_GetLastError(void);
+
+void setupdi_fix89_log(const char* format, ...) {
+  const u32 last_error = trt_GetLastError();
+  char line[512];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(line, sizeof(line), format, args);
+  va_end(args);
+  trt_core_log(line);
+  hid_set_error(last_error);
+}
+
 void* TRT_GUEST_ABI trt_SetupDiGetClassDevsW(const void* cls_guid, const u16* enumerator,
                                              void* hwnd_parent, u32 flags) {
+  static thread_local u32 fix89_calls = 0;
+  const u32 fix89_seq = ++fix89_calls;
+  const bool fix89_enabled = gap_trace_direct_enabled(fix89_seq);
+  if (fix89_enabled) {
+    setupdi_fix89_log("fix89: SetupDiGetClassDevsW.entry tid=%u seq=%u cls_guid=%llx enumerator=%llx hwnd_parent=%llx flags=%x err=%u",
+                      trt_GetCurrentThreadId(), fix89_seq,
+                      (unsigned long long)(uintptr_t)cls_guid,
+                      (unsigned long long)(uintptr_t)enumerator,
+                      (unsigned long long)(uintptr_t)hwnd_parent, flags,
+                      trt_GetLastError());
+  }
+  auto fix89_return = [&](void* result) {
+    if (fix89_enabled) {
+      setupdi_fix89_log("fix89: SetupDiGetClassDevsW.return tid=%u seq=%u result=%llx err=%u",
+                        trt_GetCurrentThreadId(), fix89_seq,
+                        (unsigned long long)(uintptr_t)result, trt_GetLastError());
+    }
+  };
   (void)enumerator; (void)hwnd_parent;
   void* h = alloc_devset(cls_guid, flags);
-  if (h == (void*)(uintptr_t)-1) { hid_set_error(87); return h; }
+  if (h == (void*)(uintptr_t)-1) {
+    hid_set_error(87);
+    fix89_return(h);
+    return h;
+  }
+  fix89_return(h);
   return h;
 }
 void* TRT_GUEST_ABI trt_SetupDiGetClassDevsA(const void* cls_guid, const char* enumerator,
@@ -1520,23 +1558,85 @@ void* TRT_GUEST_ABI trt_SetupDiGetClassDevsA(const void* cls_guid, const char* e
   return trt_SetupDiGetClassDevsW(cls_guid, nullptr, hwnd_parent, flags);
 }
 int TRT_GUEST_ABI trt_SetupDiDestroyDeviceInfoList(void* dev_info) {
+  static thread_local u32 fix89_calls = 0;
+  const u32 fix89_seq = ++fix89_calls;
+  const bool fix89_enabled = gap_trace_direct_enabled(fix89_seq);
+  if (fix89_enabled) {
+    setupdi_fix89_log("fix89: SetupDiDestroyDeviceInfoList.entry tid=%u seq=%u dev_info=%llx err=%u",
+                      trt_GetCurrentThreadId(), fix89_seq,
+                      (unsigned long long)(uintptr_t)dev_info, trt_GetLastError());
+  }
+  auto fix89_return = [&](int result) {
+    if (fix89_enabled) {
+      setupdi_fix89_log("fix89: SetupDiDestroyDeviceInfoList.return tid=%u seq=%u dev_info=%llx result=%d err=%u",
+                        trt_GetCurrentThreadId(), fix89_seq,
+                        (unsigned long long)(uintptr_t)dev_info, result,
+                        trt_GetLastError());
+    }
+  };
   devinfo_set* s = find_devset(dev_info);
-  if (!s) { hid_set_error(6); return 0; }
+  if (!s) {
+    hid_set_error(6);
+    fix89_return(0);
+    return 0;
+  }
   s->used = false;
+  fix89_return(1);
   return 1;
 }
 int TRT_GUEST_ABI trt_SetupDiEnumDeviceInfo(void* dev_info, u32 index, void* data_out) {
+  static thread_local u32 fix89_calls = 0;
+  const u32 fix89_seq = ++fix89_calls;
+  const bool fix89_enabled = gap_trace_direct_enabled(fix89_seq);
   devinfo_set* s = find_devset(dev_info);
-  if (!s) { hid_set_error(6); return 0; }
-  if (!data_out) { hid_set_error(87); return 0; }
   sp_devinfo_data* d = (sp_devinfo_data*)data_out;
-  if (d->cb_size != sizeof(sp_devinfo_data)) { hid_set_error(87); return 0; }
-  if (!s->hid_only) { hid_set_error(259); return 0; }
+  const u32 cb_size = (s && d) ? d->cb_size : 0;
+  if (fix89_enabled) {
+    setupdi_fix89_log("fix89: SetupDiEnumDeviceInfo.entry tid=%u seq=%u dev_info=%llx index=%u data_out=%llx cb_size=%u err=%u",
+                      trt_GetCurrentThreadId(), fix89_seq,
+                      (unsigned long long)(uintptr_t)dev_info, index,
+                      (unsigned long long)(uintptr_t)data_out, cb_size,
+                      trt_GetLastError());
+  }
+  auto fix89_return = [&](int result) {
+    if (fix89_enabled) {
+      setupdi_fix89_log("fix89: SetupDiEnumDeviceInfo.return tid=%u seq=%u dev_info=%llx index=%u data_out=%llx cb_size=%u result=%d err=%u",
+                        trt_GetCurrentThreadId(), fix89_seq,
+                        (unsigned long long)(uintptr_t)dev_info, index,
+                        (unsigned long long)(uintptr_t)data_out, cb_size, result,
+                        trt_GetLastError());
+    }
+  };
+  if (!s) {
+    hid_set_error(6);
+    fix89_return(0);
+    return 0;
+  }
+  if (!data_out) {
+    hid_set_error(87);
+    fix89_return(0);
+    return 0;
+  }
+  if (d->cb_size != sizeof(sp_devinfo_data)) {
+    hid_set_error(87);
+    fix89_return(0);
+    return 0;
+  }
+  if (!s->hid_only) {
+    hid_set_error(259);
+    fix89_return(0);
+    return 0;
+  }
   int idx = hid_nth_present((int)index);
-  if (idx < 0) { hid_set_error(259); return 0; }
+  if (idx < 0) {
+    hid_set_error(259);
+    fix89_return(0);
+    return 0;
+  }
   d->class_guid = kGuidHid;
   d->dev_inst = hid_devinst_for(idx);
   d->reserved = 0;
+  fix89_return(1);
   return 1;
 }
 int TRT_GUEST_ABI trt_SetupDiEnumDeviceInterfaces(void* dev_info, void* dev_data,
