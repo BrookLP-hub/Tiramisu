@@ -600,6 +600,16 @@ int main(int argc, char** argv) {
     snprintf(want, sizeof(want), "%s/Temp/_MEIt", argv[2]);
     CHECK(stat(want, &st) == 0 && (st.st_mode & S_IFDIR),
           "C:\\Temp\\_MEIt materialised as real dirs under the c: mount");
+    // Fix 93 (.303): re-creating an EXISTING directory must answer
+    // ERROR_ALREADY_EXISTS from the READ view - no shadow copy, no opaque
+    // mark. The .57 round proved the old write-only path marked z-dirs
+    // opaque and JDK-NIO FindFirstFile listed only the empty shadow.
+    trt_SetLastError(0);
+    CHECK(win64_call((void*)&trt_CreateDirectoryW, (u64)(uintptr_t)mk_path, 0,
+                     0) == 0,
+          "Fix 93 CreateDirectoryW on an existing dir fails like real Windows");
+    CHECK(trt_GetLastError() == 183,
+          "Fix 93 CreateDirectoryW on an existing dir sets ERROR_ALREADY_EXISTS");
 
     const u16 prefix[] = {'e','n','g','i','n','e',0};
     u16 named[260]{}, first[260]{};

@@ -598,6 +598,28 @@ int TRT_STDCALL trt_DeleteFileW(const u16* path) {
 int TRT_STDCALL trt_CreateDirectoryW(const u16* path, void* sa) {
   (void)sa;
   char p[1024];
+  // Fix 93 (.303): Zuerst die READ-View pruefen. Existiert das Ziel als
+  // Verzeichnis im Basis-Mount, ist echtes Windows-Verhalten
+  // ERROR_ALREADY_EXISTS - KEINE Schattenkopie in _z_write und KEIN
+  // Opaque-Mark. Beweislage .57: der Gast (GameEngine.start, createDirs)
+  // legte .\mods an, trt_CreateDirectoryW erzeugte _z_write/mods und
+  // markierte "mods" opaque; FindFirstFile("z:\mods\*") (JDK-NIO
+  // WindowsDirectoryStream) enumerierte dadurch NUR die leere Schatten-
+  // kopie -> ERROR_FILE_NOT_FOUND -> NoSuchFileException, obwohl
+  // games/severedchains/mods existierte (fix92: stat-ok-dir auf der Base).
+  // Der Aufruf raeumt zusaetzlich haengende deleted/opaque-Marks des Pfads
+  // ab (mark ... is_deleted=0, is_dir=0 entfernt beide), damit die Box
+  // auch mit dem persistierten _z_whiteouts.idx-Eintrag weiterlaeuft.
+  {
+    char ro[1024];
+    int ro_dir = 0;
+    if (trt_vfs_resolve_utf16_rw(path, 0, ro, sizeof(ro)) == 0 &&
+        trt_vfs_stat(ro, &ro_dir, nullptr) == 0 && ro_dir) {
+      trt_vfs_mark_z_deleted_utf16(path, 0, 0);
+      trt_SetLastError(183);  // ERROR_ALREADY_EXISTS
+      return 0;
+    }
+  }
   if (trt_vfs_resolve_utf16_rw(path, 1, p, sizeof(p)) != 0) {
     utf16_to_utf8(path, p, sizeof(p));  // fail-visible: try the raw name
   }
