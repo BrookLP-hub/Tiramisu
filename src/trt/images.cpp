@@ -1134,7 +1134,7 @@ trt_image* trt_load_pe(const char* host_path, const char* guest_name, int run_en
         char wm[176];
         snprintf(wm, sizeof(wm),
                  "DLL load: g_dll_load_mu blocked >1s tid=%lu (FIX 75)",
-                 (unsigned long)::GetCurrentThreadId());
+                 (unsigned long)trt_GetCurrentThreadId());
         trt_core_log(wm);
       }
     }

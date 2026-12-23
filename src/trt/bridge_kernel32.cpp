@@ -46,6 +46,7 @@ extern "C" int trt_cs_size_for_guest(void);
 // Linux-only syscalls: guarded so the UWP host build uses VirtualQuery.
 #ifdef __linux__
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <sys/mman.h>
 #include <sys/uio.h>
@@ -6478,18 +6479,117 @@ namespace {
 // at the first ui[0] dereference; caught by the test_unwind_safety
 // regression and confirmed in the disassembly.)
 #ifdef __linux__
+bool map_line_readable(char* line, uintptr_t address, bool* matched) {
+  *matched = false;
+  auto hex = [](char** cursor, uintptr_t* value) {
+    char* p = *cursor;
+    uintptr_t v = 0;
+    int digits = 0;
+    for (;;) {
+      const unsigned char c = (unsigned char)*p;
+      unsigned digit = 0;
+      if (c >= '0' && c <= '9') digit = c - '0';
+      else if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
+      else if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
+      else break;
+      v = (v << 4) | digit;
+      ++p;
+      ++digits;
+    }
+    if (!digits) return false;
+    *cursor = p;
+    *value = v;
+    return true;
+  };
+  char* p = line;
+  uintptr_t lo = 0, hi = 0;
+  if (!hex(&p, &lo) || *p != '-') return false;
+  ++p;
+  if (!hex(&p, &hi) || *p != ' ') return false;
+  ++p;
+  if (address < lo || address >= hi) return false;
+  *matched = true;
+  return *p == 'r';
+}
+
+bool maps_page_readable(uintptr_t address) {
+  const int fd = ::open("/proc/self/maps", O_RDONLY);
+  if (fd < 0) return false;
+  char buf[4097];
+  size_t used = 0;
+  bool discard = false;
+  for (;;) {
+    const ssize_t n = ::read(fd, buf + used, 4096 - used);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    const bool eof = n == 0;
+    const size_t total = used + (size_t)n;
+    size_t start = 0;
+    for (size_t i = 0; i < total; ++i) {
+      if (buf[i] != '\n') continue;
+      if (!discard) {
+        buf[i] = 0;
+        bool matched = false;
+        const bool readable = map_line_readable(buf + start, address, &matched);
+        if (matched) {
+          ::close(fd);
+          return readable;
+        }
+      }
+      start = i + 1;
+      discard = false;
+    }
+    if (eof) {
+      if (!discard && start < total) {
+        buf[total] = 0;
+        bool matched = false;
+        const bool readable = map_line_readable(buf + start, address, &matched);
+        if (matched) {
+          ::close(fd);
+          return readable;
+        }
+      }
+      break;
+    }
+    used = total - start;
+    memmove(buf, buf + start, used);
+    if (used == 4096) {
+      buf[used] = 0;
+      if (!discard) {
+        bool matched = false;
+        const bool readable = map_line_readable(buf, address, &matched);
+        if (matched) {
+          ::close(fd);
+          return readable;
+        }
+      }
+      discard = true;
+      used = 0;
+    }
+  }
+  ::close(fd);
+  return false;
+}
+
 bool page_readable(const void* p) {
-  char scratch;  // probe writes 1 byte into this local
+  char scratch;
   struct iovec local { &scratch, 1 };
   struct iovec remote { const_cast<void*>(p), 1 };
   const int saved = errno;
   const ssize_t r = ::process_vm_readv(::getpid(), &local, 1, &remote, 1, 0);
-  // Only an explicit successful read proves the page is mapped. Any error
-  // (EFAULT unmapped / EPERM e.g. hardened kernels or gdb attach contexts /
-  // ENOSYS) conservatively reads as NOT readable: the caller fails the
-  // unwind cleanly, which is always better than a host SIGSEGV.
+  if (r == 1) {
+    errno = saved;
+    return true;
+  }
+  if (errno == ENOSYS || errno == EPERM) {
+    const bool readable = maps_page_readable((uintptr_t)p);
+    errno = saved;
+    return readable;
+  }
   errno = saved;
-  return r >= 0;
+  return false;
 }
 #else
 // UWP/console host: VirtualQuery answers committed pages without signals —
@@ -6527,6 +6627,10 @@ const u8* safe_unwind_info(const u8* ui, const u8* image_end) {
   return ui;
 }
 }  // namespace
+
+extern "C" bool trt_host_page_readable(const void* p) {
+  return page_readable(p);
+}
 
 u64 TRT_STDCALL trt_RtlVirtualUnwind(u32 handler_type, u64 image_base,
                                      u64 ctrl_pc, void* fn_entry, void* ctx_in,

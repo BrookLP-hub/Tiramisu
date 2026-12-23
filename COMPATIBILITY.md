@@ -16,6 +16,12 @@
 | **C** | Loads PE + DllMains, fails before window |
 | **X** | Permanent exclusion (anti-cheat, Denuvo, W^X-denied JIT, OOM) |
 
+## Offline runtime notes (2026-12-23)
+
+- The active offline gate passes after the baseline repair. Linux hosts where `process_vm_readv` is unavailable now use a shared `/proc/self/maps` readability check for unwind, pointer, security-descriptor, and menu probes; the Xbox `VirtualQuery` path is unchanged.
+- The PE32 ABI table includes the reported `dbghelp`/`dbgcore` entries and the conformance baseline is at zero gaps. This is offline ABI evidence, not a new game-tier claim.
+- If the host kernel provides no working soft-dirty bits, `GetWriteWatch` fails named with `ERROR_INVALID_PARAMETER` and returns no fabricated dirty addresses. Affected GC users must take the documented MPROTECT_VDB fallback.
+
 ## Verified games
 
 ### Ultra Pool (Godot 4.3 + GodotSteam)

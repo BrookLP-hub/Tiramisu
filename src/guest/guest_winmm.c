@@ -38,7 +38,12 @@ u32 GSTD guest_winmm_main(u64 a, u64 b, u64 c) {
   // 2. clock nondecreasing across a busy window, and actually advances
   const u32 t0 = timeGetTime();
   u32 t1 = t0;
-  for (volatile int i = 0; i < 3000000; ++i) {}
+  for (volatile int i = 0; i < 300000000; ++i) {
+    if ((i & 0xFFFF) == 0) {
+      t1 = timeGetTime();
+      if (t1 != t0) break;
+    }
+  }
   t1 = timeGetTime();
   if (t1 >= t0) bits |= 0x02u;
   if (t1 > t0) bits |= 0x04u;

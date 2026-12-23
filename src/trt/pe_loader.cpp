@@ -293,7 +293,7 @@ static void sync_thread_tls_state() {
   // explicit TlsAllocs still succeed - inside the pinned capacity, so
   // they cannot trigger a walk.
   static bool s_tls_preburned = false;
-  static std::vector<DWORD> s_tls_held;
+  static std::vector<u32> s_tls_held;
   static int s_tls_reserved = 0;
   if (!s_tls_preburned) {
     s_tls_preburned = true;
@@ -382,7 +382,7 @@ static void sync_thread_tls_state() {
         char wm[176];
         snprintf(wm, sizeof(wm),
                  "TLS sync: g_teb_mu blocked >1s tid=%lu (FIX 73)",
-                 (unsigned long)::GetCurrentThreadId());
+                 (unsigned long)trt_GetCurrentThreadId());
         trt_core_log(wm);
       }
     }
@@ -423,7 +423,7 @@ static void sync_thread_tls_state() {
       char gm[192];
       snprintf(gm, sizeof(gm),
                "TLS grow: tid=%lu cap %llu -> %llu retired=%p (FIX 72)",
-               (unsigned long)::GetCurrentThreadId(),
+               (unsigned long)trt_GetCurrentThreadId(),
                (unsigned long long)old_cap, (unsigned long long)target_cap,
                (void*)retired);
       trt_core_log(gm);

@@ -16,9 +16,9 @@ void trt_audio_set_hooks(int (*submit)(const void* pcm, u32 bytes, u32 rate,
                                        u32 channels, u32 bytes_per_sample,
                                        void* user),
                          void* user);
-void trt_audio_get_hooks(void (**submit)(const void* pcm, u32 bytes, u32 rate,
-                                         u32 channels, u32 bytes_per_sample,
-                                         void* user),
+void trt_audio_get_hooks(int (**submit)(const void* pcm, u32 bytes, u32 rate,
+                                        u32 channels, u32 bytes_per_sample,
+                                        void* user),
                          void** user);
 
 // Multi-voice mixer hook (host registers a concurrent software mixer here)

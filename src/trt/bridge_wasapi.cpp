@@ -577,7 +577,7 @@ i32 TRT_GUEST_ABI render_ReleaseBuffer(void* self, u32 num_frames_written,
       if (!trt_audio_submit_voice((u64)(uintptr_t)c | 0x5741000000000000ULL,
                                   c->pcm16_buf, (u32)pcm_bytes, c->rate,
                                   c->channels, 2, 0, 1.0f)) {
-        void (*submit)(const void*, u32, u32, u32, u32, void*) = nullptr;
+        int (*submit)(const void*, u32, u32, u32, u32, void*) = nullptr;
         void* user = nullptr;
         trt_audio_get_hooks(&submit, &user);
         if (submit) {
