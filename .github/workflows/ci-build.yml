@@ -165,9 +165,10 @@ jobs:
           path: |
             third_party/mono-uwp
             third_party/fna/out
-            third_party/mono-bridges
+            third_party/mono-bridges/out
+            third_party/mono-bridges/gen
             ~/.cache/tiramisu-mono
-          key: mono-uwp-r2
+          key: mono-uwp-r3
 
       - name: Build makemsix (msix-packaging)
         run: |
