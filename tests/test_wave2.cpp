@@ -529,6 +529,67 @@ void test_wave2c_vfs_cow() {
   auto pFindNW = (FindNextW_t)k32("FindNextFileW");
   auto pFindClose = (FindClose_t)k32("FindClose");
 
+  using CrtMkdirA_t = i32 (TRT_GUEST_ABI *)(const char*);
+  using CrtMkdirW_t = i32 (TRT_GUEST_ABI *)(const u16*);
+  auto pCrtMkdirA = (CrtMkdirA_t)crt("_mkdir");
+  auto pCrtMkdirW = (CrtMkdirW_t)crt("_wmkdir");
+  CHECK(pCrtMkdirA && pCrtMkdirW && guest_errno,
+        "CRT mkdir routes and _errno resolve through msvcrt");
+
+  std::string ro_mods = std::string(ro_dir) + "/mods";
+  std::string ro_mods_narrow = std::string(ro_dir) + "/mods_narrow";
+  CHECK(mkdir(ro_mods.c_str(), 0755) == 0 &&
+            mkdir(ro_mods_narrow.c_str(), 0755) == 0,
+        "CRT mkdir read-view fixtures created");
+  w2_write_file(ro_mods + "/base_mod.txt", "MOD", 3);
+  w2_write_file(ro_mods_narrow + "/narrow_mod.txt", "NARROW", 6);
+
+  auto enum_has = [&](const char* guest_dir, const char* expected) {
+    std::string pattern = std::string(guest_dir) + "\\*";
+    auto w_pattern = u16_lit(pattern.c_str());
+    u8 data[592] = {};
+    void* const invalid = (void*)(intptr_t)-1;
+    void* handle = pFind1W ? pFind1W(w_pattern.data(), data) : invalid;
+    bool found = false;
+    if (handle != invalid) {
+      do {
+        if (u16_to_str((const u16*)(data + 44)) == expected) found = true;
+      } while (!found && pFindNW && pFindNW(handle, data));
+      if (pFindClose) pFindClose(handle);
+    }
+    return found;
+  };
+
+  auto w_mods = u16_lit("Z:\\mods");
+  i32 wide_mkdir_rc = -2;
+  if (pCrtMkdirW && guest_errno) {
+    errno = 0;
+    *guest_errno() = 0;
+    wide_mkdir_rc = pCrtMkdirW(w_mods.data());
+  }
+  CHECK(wide_mkdir_rc == -1 && guest_errno && *guest_errno() == EEXIST,
+        "CRT _wmkdir reports EEXIST for a directory in the Z read view");
+  struct stat mkdir_shadow_stat {};
+  CHECK(stat((std::string(c_dir) + "/_z_write/mods").c_str(), &mkdir_shadow_stat) != 0 &&
+            trt_vfs_is_z_opaque_rel("mods") == 0,
+        "CRT _wmkdir creates no shadow or opaque mark over Z:\\mods");
+  CHECK(enum_has("Z:\\mods", "base_mod.txt"),
+        "FindFirstFileW still enumerates the base content of Z:\\mods");
+
+  i32 narrow_mkdir_rc = -2;
+  if (pCrtMkdirA && guest_errno) {
+    errno = 0;
+    *guest_errno() = 0;
+    narrow_mkdir_rc = pCrtMkdirA("Z:\\mods_narrow");
+  }
+  CHECK(narrow_mkdir_rc == -1 && guest_errno && *guest_errno() == EEXIST,
+        "CRT _mkdir reports EEXIST for a directory in the Z read view");
+  CHECK(stat((std::string(c_dir) + "/_z_write/mods_narrow").c_str(), &mkdir_shadow_stat) != 0 &&
+            trt_vfs_is_z_opaque_rel("mods_narrow") == 0,
+        "CRT _mkdir creates no shadow or opaque mark over Z:\\mods_narrow");
+  CHECK(enum_has("Z:\\mods_narrow", "narrow_mod.txt"),
+        "FindFirstFileW still enumerates the base content of Z:\\mods_narrow");
+
   // Full CWD + relative .. folding + \\?\ prefix stripping
   auto w_sub = u16_lit("Z:\\sub\\.");
   CHECK(pSetDirW && pSetDirW(w_sub.data()) == 1, "SetCurrentDirectoryW Z:\\sub");

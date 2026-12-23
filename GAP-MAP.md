@@ -892,3 +892,8 @@ Verified with `tools/build-test.sh` (`gate_rc=0`) on the active `agent/ci-baseli
 - The WinMM guest timing probe polls the clock instead of assuming a fixed iteration count always spans at least one millisecond.
 
 Offline evidence only; no Xbox deployment or hardware run was performed.
+
+### 2026-12-23 — CRT mkdir read-view fix (0.2.54.60)
+
+- `crt__mkdir` and `crt__wmkdir` now check the VFS read view before creating a write shadow. An existing directory returns `-1` with guest `errno=EEXIST`, clears stale deleted/opaque marks, and leaves the base directory enumerable; host `mkdir` failures now propagate to CRT `errno`.
+- Regression evidence: the new `test_wave2` checks failed before the change (including lost `FindFirstFileW` base content). After the change, `tools/build-test.sh` completed with `gate_rc=0` (9,736 lines), all CRT mkdir checks passed, and ABI conformance reported `gaps=0`. This baseline run explicitly skipped the optional graphics bridge (xwin isolated) and `fna/platform` (`mcs` absent). The target remains Severed Chains on Series S Dev Mode as UWP/MSIX; no Xbox deployment or hardware claim is made.
