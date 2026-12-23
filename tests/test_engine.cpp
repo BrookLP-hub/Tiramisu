@@ -769,6 +769,39 @@ int main(int argc, char** argv) {
     }
     CHECK(trt_FindFirstFileA("C:\\nodir\\*", &fa) == (void*)(uintptr_t)-1,
           "FindFirstFileA(missing dir) -> INVALID_HANDLE_VALUE");
+
+    // ---- Fix 96: an EXISTING but EMPTY directory enumerates like real
+    // Windows: FindFirstFile answers the "." pseudo-entry, never
+    // ERROR_FILE_NOT_FOUND. Corretto's JDK-NIO WindowsDirectoryStream maps
+    // error 2 to NoSuchFileException - Severed Chains' unpacker died on a
+    // freshly created empty dir exactly that way (console log 2026-12-23).
+    char emptydir[600];
+    snprintf(emptydir, sizeof(emptydir), "%s/seed_empty", argv[2]);
+    mkdir(emptydir, 0755);
+    u16 pat_e[] = { 'C', ':', '\\', 's', 'e', 'e', 'd', '_', 'e', 'm', 'p',
+                    't', 'y', '\\', '*', 0 };
+    memset(&fd, 0, sizeof(fd));
+    void* eh = trt_FindFirstFileExW(pat_e, 0, &fd, 0, nullptr, 0);
+    CHECK(eh != (void*)(uintptr_t)-1,
+          "Fix 96 empty dir -> real handle (Windows answers \".\")");
+    if (eh != (void*)(uintptr_t)-1) {
+      char n[64] = {};
+      for (int i = 0; fd.name[i] && i < 63; ++i) n[i] = (char)fd.name[i];
+      CHECK(strcmp(n, ".") == 0, "first entry of an empty dir is \".\"");
+      CHECK(fd.attrs == 0x10u, "the \".\" entry carries FILE_ATTRIBUTE_DIRECTORY");
+      memset(&fd, 0, sizeof(fd));
+      CHECK(trt_FindNextFileW(eh, &fd) == 0,
+            "empty dir enumerates nothing beyond the \".\" pseudo-entry");
+      CHECK(trt_FindClose(eh) == 1, "empty-dir handle closes");
+    }
+    // a no-match pattern in the same existing dir keeps the honest
+    // ERROR_FILE_NOT_FOUND (Windows only yields \".\" for \"*\"/\"*.*\")
+    u16 pat_e2[] = { 'C', ':', '\\', 's', 'e', 'e', 'd', '_', 'e', 'm', 'p',
+                     't', 'y', '\\', '*', '.', 't', 'x', 't', 0 };
+    memset(&fd, 0, sizeof(fd));
+    CHECK(trt_FindFirstFileExW(pat_e2, 0, &fd, 0, nullptr, 0) ==
+              (void*)(uintptr_t)-1,
+          "Fix 96 no-match pattern (*.txt) stays ERROR_FILE_NOT_FOUND");
   }
 
   // ---- STAGE 9: WIN32_FILE_ATTRIBUTE_DATA layout (GetFileAttributesExW) ----
@@ -931,6 +964,36 @@ int main(int argc, char** argv) {
           "CreateDirectoryW(Z:\\sub\\deep) creates overlay parents");
     CHECK(trt_GetFileAttributesW(wpath) == 0x10u,
           "GetFileAttributesW(Z:\\sub\\deep) -> 0x10 directory");
+
+    // Fix 96, the Severed Chains scenario verbatim: a FRESHLY created (still
+    // empty) Z: shadow dir must enumerate - the JDK calls
+    // FindFirstFileW("z:\\<dir>\\*") right after Files.createDirectories and
+    // used to read ERROR_FILE_NOT_FOUND -> NoSuchFileException.
+    {
+      struct find_data_e { u32 attrs; u32 c_lo, c_hi, a_lo, a_hi, w_lo, w_hi;
+                           u32 szhi, szlo, r1, r2;
+                           u16 name[260]; u16 alt[14]; };
+      static_assert(offsetof(find_data_e, name) == 44,
+                    "real WIN32_FIND_DATAW cFileName offset");
+      find_data_e fde{};
+      u16 wpat_e[256];
+      w16(wpat_e, "Z:\\sub\\deep\\*");
+      void* fhe = trt_FindFirstFileExW(wpat_e, 0, &fde, 0, nullptr, 0);
+      CHECK(fhe != (void*)(uintptr_t)-1,
+            "Fix 96 fresh empty Z: shadow dir enumerates (handle, not err 2)");
+      if (fhe != (void*)(uintptr_t)-1) {
+        char nm[64] = {};
+        for (int i = 0; fde.name[i] && i < 63; ++i) nm[i] = (char)fde.name[i];
+        CHECK(strcmp(nm, ".") == 0,
+              "fresh empty Z: shadow dir answers the \".\" pseudo-entry");
+        CHECK(fde.attrs == 0x10u,
+              "the \".\" entry carries FILE_ATTRIBUTE_DIRECTORY");
+        memset(&fde, 0, sizeof(fde));
+        CHECK(trt_FindNextFileW(fhe, &fde) == 0,
+              "fresh empty shadow enumerates nothing beyond \".\"");
+        trt_FindClose(fhe);
+      }
+    }
 
     w16(wpath, "Z:\\sub\\deep\\f.txt");
     void* hs = trt_CreateFileW(wpath, 0x40000000u, 0u, nullptr, 2u, 0x80u, nullptr);

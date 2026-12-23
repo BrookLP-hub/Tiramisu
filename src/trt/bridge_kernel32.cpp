@@ -4624,9 +4624,44 @@ void find_fill_data(void* data, const char* name, bool is_dir, off_t size,
   wname[i] = 0;
 }
 
-// "." and ".." are excluded the Win32 way (FindFirstFile never returns them)
+// "." and ".." are excluded from the MERGED listings (the merge dedup would
+// otherwise yield them once per source). Real Windows DOES return "." and
+// ".." first for directory enumerations - see find_empty_dir_dot below for
+// the one case where that difference is load-bearing.
 bool find_skip_dot(const char* n) {
   return n[0] == '.' && (n[1] == 0 || (n[1] == '.' && n[2] == 0));
+}
+
+// Fix 96 (.306): a REAL Windows FindFirstFile answers an EXISTING but EMPTY
+// directory with success - the "." pseudo-entry - not ERROR_FILE_NOT_FOUND.
+// find_skip_dot filters "."/".." from the merged listing, so a freshly
+// created (still empty) write-overlay directory answered INVALID_HANDLE
+// with lasterr=2. Corretto's JDK-NIO WindowsDirectoryStream maps error 2 to
+// NoSuchFileException, and Severed Chains' unpacker died on exactly that
+// sequence on the console (2026-12-23, .60): Files.createDirectories(
+// "./files") materialised the empty shadow, Files.walk("./files") threw
+// NoSuchFileException -> "Failed to unpack files" -> the launch never left
+// the loader. Windows-exact repair: synthesize the "." entry only when the
+// directory itself exists and the pattern is the any-name wildcard
+// ("*" / "*.*"); a no-match "*.txt" keeps the honest ERROR_FILE_NOT_FOUND.
+bool find_empty_dir_dot(void* found, const char* pat, const char* dir_a,
+                        const char* dir_b, const char* guest_utf8) {
+  if (!pat || pat[0] != '*') return false;
+  if (!(pat[1] == 0 || (pat[1] == '.' && pat[2] == '*' && pat[3] == 0)))
+    return false;
+  int d = 0;
+  bool exists = dir_a && dir_a[0] && trt_vfs_stat(dir_a, &d, nullptr) == 0 && d;
+  if (!exists)
+    exists = dir_b && dir_b[0] && trt_vfs_stat(dir_b, &d, nullptr) == 0 && d;
+  if (!exists) return false;
+  find_fill_data(found, ".", true, 0, 0, 0, 0);
+  char line[700];
+  snprintf(line, sizeof(line),
+           "kernel32: FindFirstFileExW('%s') -> handle (existing empty dir "
+           "answers the Win32 \".\" pseudo-entry; Fix 96)",
+           guest_utf8 ? guest_utf8 : "");
+  boot_log(line);
+  return true;
 }
 
 // Disc-image enumeration: one record per ISO directory entry, filtered by the
@@ -5276,6 +5311,13 @@ void* find_first_file(const u16* name, void* found) {
       if (find_advance_win(slot, found)) {
         return (void*)(uintptr_t)(0x88800000u | (u32)slot);
       }
+      // Fix 96: the shadow dir exists but enumerates nothing - Windows
+      // answers "." here instead of ERROR_FILE_NOT_FOUND.
+      if (find_empty_dir_dot(found, pat, ov, c.opaque_ro ? nullptr : ro,
+                             utf8)) {
+        err_ref_for_current_thread() = 0;
+        return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+      }
       find_free(slot);
       err_ref_for_current_thread() = 2;
       return (void*)(uintptr_t)-1;
@@ -5284,6 +5326,11 @@ void* find_first_file(const u16* name, void* found) {
   c.phase = (c.mod_dir_count > 0) ? 1 : 2;
   g_find_used[slot] = true;
   if (find_advance_win(slot, found)) {
+    return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+  }
+  // Fix 96: existing-but-empty Z: dir (shadow or base) answers ".".
+  if (find_empty_dir_dot(found, pat, ov, c.opaque_ro ? nullptr : ro, utf8)) {
+    err_ref_for_current_thread() = 0;
     return (void*)(uintptr_t)(0x88800000u | (u32)slot);
   }
   find_free(slot);
@@ -5361,6 +5408,15 @@ void* find_first_file(const u16* name, void* found) {
   g_find_used[slot] = true;
   char matched[260] = {};
   if (!find_advance_posix(slot, found, matched, sizeof(matched))) {
+    // Fix 96: an existing but empty directory answers the Win32 "."
+    // pseudo-entry instead of ERROR_FILE_NOT_FOUND (JDK-NIO maps error 2
+    // to NoSuchFileException and dies on fresh mkdirs otherwise).
+    if ((is_z && find_empty_dir_dot(found, pat, ov,
+                                    c.opaque_ro ? nullptr : ro, utf8)) ||
+        (!is_z && find_empty_dir_dot(found, pat, host, nullptr, utf8))) {
+      err_ref_for_current_thread() = 0;
+      return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+    }
     find_free(slot);
     char line[640];
     snprintf(line, sizeof(line), "kernel32: FindFirstFileExW('%s') -> "
