@@ -10817,6 +10817,36 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
   if (!name || !info) return 0;
   (void)level;
   trace_jdk_file("GetFileAttributesExW", name, "enter");
+  // Fix 92 (.302): Der Severed-Chains-Modloader crasht weiter mit
+  // NoSuchFileException auf .\mods, OBWOHL CreateFileW (Fix 91) fuer den
+  // Pfad NIE aufgerufen wird - NIO fragt die Attribute VOR dem Open an.
+  // Marker auf jeden Attribut-Call mit "mods" im Pfad: Gast-Pfad,
+  // aufgeloester Host-Pfad, Stat-Ergebnis und errno.
+  char fix92_guest[512] = {};
+  bool fix92_log = false;
+  {
+    static std::atomic<unsigned> fix92_calls{0};
+    if (trt_utf16_to_utf8(name, fix92_guest, sizeof(fix92_guest)) == 0) {
+      char lower[512];
+      snprintf(lower, sizeof(lower), "%s", fix92_guest);
+      for (char* q = lower; *q; ++q) {
+        if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
+      }
+      if (strstr(lower, "mods")) {
+        const unsigned n = fix92_calls.fetch_add(1, std::memory_order_relaxed);
+        if (n < 32) fix92_log = true;
+      }
+    }
+  }
+  auto fix92_line = [&](const char* verdict, const char* host_path, int stat_err) {
+    if (!fix92_log) return;
+    char line[1536];
+    snprintf(line, sizeof(line),
+             "fix92: GetFileAttributesExW %s guest='%.500s' host='%.900s' errno=%d",
+             verdict, fix92_guest, host_path ? host_path : "", stat_err);
+    trt_core_log(line);
+  };
+  fix92_line("entry", nullptr, 0);
   int is_dir = 0;
   u64 sz = 0;
   // If an overlaid write file exists (e.g. in C:\_d_write or C:\_z_write),
@@ -10832,6 +10862,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
       d[8] = (u32)(sz & 0xFFFFFFFFu);
     }
     trace_jdk_file("GetFileAttributesExW", name, "stat-ok");
+    fix92_line("stat-ok-dir", host, 0);
     return 1;
   }
   // Disc images answer from their own records: a size query never extracts
@@ -10860,6 +10891,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
         !trt_vfs_remote_stat_utf16(name, &sz, &is_dir)) {
       err_ref_for_current_thread() = 2;  // FILE_NOT_FOUND
       trace_jdk_file("GetFileAttributesExW", name, "stat-fail");
+      fix92_line("stat-fail", host, errno);
       return 0;
     }
   }
