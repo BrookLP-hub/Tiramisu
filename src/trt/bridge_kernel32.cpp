@@ -2611,6 +2611,34 @@ void* TRT_STDCALL trt_CreateFileW(const u16* name, u32 access, u32 share,
   (void)share; (void)sa; (void)tmpl;
   if (!name) return (void*)(uintptr_t)-1;
   trace_jdk_file("CreateFileW", name, "enter");
+  // Fix 91 (.301): Der Severed-Chains-Modloader oeffnet .\mods per Java-NIO
+  // und erhaelt NoSuchFileException, OBWOHL der Host-Ordner existiert -
+  // bisher starb der Aufruf in einem ungeloggten Zweig (resolve-fail wird
+  // nur fuer jdk25-Pfade getraced). Marker auf JEDE CreateFileW mit
+  // "mods" im Pfad: Entry mit Parametern plus Zweig-Entscheidung.
+  char fix91_guest[512] = {};
+  bool fix91_log = false;
+  {
+    static std::atomic<unsigned> fix91_calls{0};
+    if (trt_utf16_to_utf8(name, fix91_guest, sizeof(fix91_guest)) == 0) {
+      char lower[512];
+      snprintf(lower, sizeof(lower), "%s", fix91_guest);
+      for (char* q = lower; *q; ++q) {
+        if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
+      }
+      if (strstr(lower, "mods")) {
+        const unsigned n = fix91_calls.fetch_add(1, std::memory_order_relaxed);
+        if (n < 32) {
+          fix91_log = true;
+          char line[768];
+          snprintf(line, sizeof(line),
+                   "fix91: CreateFileW.entry guest='%.500s' access=0x%08x disp=%u flags=0x%08x",
+                   fix91_guest, access, disposition ? disposition : 3, flags);
+          trt_core_log(line);
+        }
+      }
+    }
+  }
   // HID device paths (\\?\HID#VID_... / \\.\HID#...) open the
   // synthesized HID devices in bridge_hid.cpp, not a VFS file.
   {
@@ -2673,12 +2701,25 @@ void* TRT_STDCALL trt_CreateFileW(const u16* name, u32 access, u32 share,
   if (trt_vfs_resolve_utf16_rw(name, for_write, host, sizeof(host)) != 0) {
     err_ref_for_current_thread() = 3; // PATH_NOT_FOUND
     trace_jdk_file("CreateFileW", name, "resolve-fail");
+    if (fix91_log) {
+      char line[768];
+      snprintf(line, sizeof(line), "fix91: CreateFileW resolve-fail guest='%.500s'", fix91_guest);
+      trt_core_log(line);
+    }
     return (void*)(uintptr_t)-1;
   }
   int is_directory = 0;
   if (disp == 3 && trt_vfs_stat(host, &is_directory, nullptr) == 0 && is_directory) {
+    if (fix91_log) {
+      char line[1536];
+      snprintf(line, sizeof(line),
+               "fix91: CreateFileW dir-open guest='%.500s' host='%.1000s' flags=0x%08x backup=%d",
+               fix91_guest, host, flags, (flags & 0x02000000u) ? 1 : 0);
+      trt_core_log(line);
+    }
     if (!(flags & 0x02000000u /*FILE_FLAG_BACKUP_SEMANTICS*/)) {
       err_ref_for_current_thread() = 5;  // ERROR_ACCESS_DENIED
+      if (fix91_log) trt_core_log("fix91: CreateFileW dir ohne BACKUP_SEMANTICS -> ACCESS_DENIED");
       return (void*)(uintptr_t)-1;
     }
     FILE* directory = nullptr;
