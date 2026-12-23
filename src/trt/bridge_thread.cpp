@@ -4497,10 +4497,19 @@ u64 TRT_STDCALL trt_OpenEventA(u32 access, int inherit, const char* name) {
 }
 
 int TRT_STDCALL trt_SetEvent(u64 handle) {
-  gap_trace_record("SetEvent");
+  static thread_local u32 direct_calls = 0;
+  const u32 direct_seq = ++direct_calls;
+  const bool direct_enabled = gap_trace_direct_enabled(direct_seq);
+  if (direct_enabled) gap_trace_direct_log("SetEvent.entry", handle, direct_seq);
   struct set_event_return_probe {
-    ~set_event_return_probe() { gap_trace_record("SetEvent.return"); }
-  } return_probe;
+    bool enabled;
+    u64 handle;
+    u32 sequence;
+    ~set_event_return_probe() {
+      if (enabled) gap_trace_direct_log("SetEvent.return", handle, sequence);
+    }
+  } return_probe{direct_enabled, handle, direct_seq};
+  gap_trace_record("SetEvent");
   std::lock_guard<std::mutex> lk(g_obj_mu);
   sync_object* o = object_for_locked(handle);
   if (!o || o->kind != OBJ_EVENT) {

@@ -9884,6 +9884,20 @@ void gap_trace_record(const char* name) {
   if (g_gap_entries < (u64)k_gap_ring_n) ++g_gap_entries;
 }
 
+bool gap_trace_direct_enabled(u32 sequence) {
+  return sequence > 0 && (sequence <= 16 || (sequence % 64) == 0);
+}
+
+void gap_trace_direct_log(const char* name, u64 value, u32 sequence) {
+  if (!name) return;
+  const u32 last_error = trt_GetLastError();
+  char line[256];
+  snprintf(line, sizeof(line), "fix88: %s tid=%u value=%llx seq=%u",
+           name, trt_GetCurrentThreadId(), (unsigned long long)value, sequence);
+  trt_core_log(line);
+  trt_SetLastError(last_error);
+}
+
 // e127log: record one failed GetProcAddress resolution ("mod!sym").
 void trt_failed_gpa_record(const char* entry) {
   if (!entry || !*entry) return;

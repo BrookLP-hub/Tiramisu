@@ -314,6 +314,16 @@ int main(int argc, char** argv) {
   CHECK(gap_trace_launch_tail(api_entries, 1, &api_calls) == 1 && api_calls == 43 &&
             api_entries[0].name == second_api && api_entries[0].repeats == 1,
         "launch diagnostics remain ordered after wrap and respect caller capacity");
+  CHECK(gap_trace_direct_enabled(1) && gap_trace_direct_enabled(16) &&
+            !gap_trace_direct_enabled(0) && !gap_trace_direct_enabled(17) &&
+            !gap_trace_direct_enabled(63) && gap_trace_direct_enabled(64) &&
+            !gap_trace_direct_enabled(65),
+        "Fix 88 direct telemetry is rate-limited");
+  const u32 direct_last_error = trt_GetLastError();
+  trt_SetLastError(123);
+  gap_trace_direct_log("Selftest.entry", 0x1234, 1);
+  CHECK(trt_GetLastError() == 123, "Fix 88 direct logging preserves last error");
+  trt_SetLastError(direct_last_error);
 
   auto first_fallback = reinterpret_cast<u64 (TRT_GUEST_ABI *)()>(
       trt_thunk_make_ext(&be, "SYNTH", "Z:\\plugins\\example.dll", "RequestFeature", 17));
@@ -386,16 +396,7 @@ int main(int argc, char** argv) {
           "WaitForSingleObject reports WAIT_FAILED and ERROR_INVALID_HANDLE");
     auto* event = trt_CreateEventW(nullptr, 0, 0, nullptr);
     const auto handle = reinterpret_cast<u64>(event);
-    gap_trace_begin_launch();
-    const int set_result = event ? trt_SetEvent(handle) : 0;
-    trt_launch_api_entry set_event_apis[2]{};
-    u64 set_event_calls = 0;
-    CHECK(set_result && gap_trace_launch_tail(set_event_apis, 2, &set_event_calls) == 2 &&
-              set_event_calls == 2 &&
-              strcmp(set_event_apis[0].name, "SetEvent.return") == 0 &&
-              strcmp(set_event_apis[1].name, "SetEvent") == 0,
-          "SetEvent gap trace records entry and post-unlock return");
-    CHECK(event && set_result && trt_WaitForSingleObject(handle, 0) == 0 &&
+    CHECK(event && trt_SetEvent(handle) && trt_WaitForSingleObject(handle, 0) == 0 &&
               trt_WaitForSingleObject(handle, 0) == 0x102u,
           "auto-reset event wakes once, then times out");
     if (event) trt_CloseHandle(event);

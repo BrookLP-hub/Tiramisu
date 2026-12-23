@@ -182,10 +182,19 @@ void TRT_GUEST_ABI ole_CoFreeUnusedLibrariesEx(u32 delay, u32 reserved) {
 int TRT_GUEST_ABI ole_CoCreateInstance(const void* clsid, void* outer,
                                        u32 context, const void* iid,
                                        void** out) {
-  gap_trace_record("CoCreateInstance");
+  static thread_local u32 direct_calls = 0;
+  const u32 direct_seq = ++direct_calls;
+  const bool direct_enabled = gap_trace_direct_enabled(direct_seq);
+  const u64 direct_value = reinterpret_cast<u64>(clsid);
+  if (direct_enabled) gap_trace_direct_log("CoCreateInstance.entry", direct_value, direct_seq);
   struct co_create_return_probe {
-    ~co_create_return_probe() { gap_trace_record("CoCreateInstance.return"); }
-  } return_probe;
+    bool enabled;
+    u64 value;
+    u32 sequence;
+    ~co_create_return_probe() {
+      if (enabled) gap_trace_direct_log("CoCreateInstance.return", value, sequence);
+    }
+  } return_probe{direct_enabled, direct_value, direct_seq};
   if (!clsid || !iid || !out) return E_INVALIDARG_;
   *out = nullptr;
   if (outer) return E_NOINTERFACE_;  // no aggregation

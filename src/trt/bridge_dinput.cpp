@@ -1592,12 +1592,20 @@ void TRT_GUEST_ABI trt_di_feed_key(u16 dik, u32 down) {
 int TRT_GUEST_ABI trt_DirectInput8Create(void* hinst, u32 version,
                                          const u8* riid, void** out,
                                          void* unk) {
-  gap_trace_record("DirectInput8Create");
+  static thread_local u32 direct_calls = 0;
+  const u32 direct_seq = ++direct_calls;
+  const bool direct_enabled = gap_trace_direct_enabled(direct_seq);
+  const u64 direct_value = reinterpret_cast<u64>(riid);
+  if (direct_enabled) gap_trace_direct_log("DirectInput8Create.entry", direct_value, direct_seq);
   struct direct_input_create_return_probe {
+    bool enabled;
+    u64 value;
+    u32 sequence;
     ~direct_input_create_return_probe() {
-      gap_trace_record("DirectInput8Create.return");
+      if (enabled) gap_trace_direct_log("DirectInput8Create.return", value, sequence);
     }
-  } return_probe;
+  } return_probe{direct_enabled, direct_value, direct_seq};
+  gap_trace_record("DirectInput8Create");
   (void)hinst; (void)version; (void)riid; (void)unk;
   if (!out) return E_NOTIMPL_;
   *out = &g_di8_obj;
@@ -1614,12 +1622,19 @@ int TRT_GUEST_ABI trt_DirectInput8Create(void* hinst, u32 version,
 // NOTE: factories are invoked by the HOST ole bridge (plain SysV); only the
 // vtbl methods of the returned object are TRT_GUEST_ABI.
 int dinput8_com_factory(const void* iid, void** out, void* user) {
-  gap_trace_record("DirectInput8ComFactory");
+  static thread_local u32 direct_calls = 0;
+  const u32 direct_seq = ++direct_calls;
+  const bool direct_enabled = gap_trace_direct_enabled(direct_seq);
+  const u64 direct_value = reinterpret_cast<u64>(iid);
+  if (direct_enabled) gap_trace_direct_log("DirectInput8ComFactory.entry", direct_value, direct_seq);
   struct direct_input_factory_return_probe {
+    bool enabled;
+    u64 value;
+    u32 sequence;
     ~direct_input_factory_return_probe() {
-      gap_trace_record("DirectInput8ComFactory.return");
+      if (enabled) gap_trace_direct_log("DirectInput8ComFactory.return", value, sequence);
     }
-  } return_probe;
+  } return_probe{direct_enabled, direct_value, direct_seq};
   (void)user;
   if (!iid || !out) return (int)0x80070057;  // E_INVALIDARG
   *out = &g_di8_obj;
