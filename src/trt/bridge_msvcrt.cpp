@@ -3314,10 +3314,24 @@ i32 TRT_GUEST_ABI crt__wunlink(const u16* p) {
   set_errno_from_host(werr == 5 ? EACCES : ENOENT);
   return -1;
 }
-i32 TRT_GUEST_ABI crt__mkdir(const char* p) {
-  if (!p) return -1;
+i32 crt_mkdir_path_impl(const char* p, const u16* wp) {
+  if (!p && !wp) { set_errno_from_host(EINVAL); return -1; }
+  u16 wbuf[512];
+  const u16* path = wp;
+  if (!path) {
+    ascii_to_u16(p, wbuf, 512);
+    path = wbuf;
+  }
+  char ro[1024];
+  int ro_dir = 0;
+  if (trt_vfs_resolve_utf16_rw(path, 0, ro, sizeof(ro)) == 0 &&
+      trt_vfs_stat(ro, &ro_dir, nullptr) == 0 && ro_dir) {
+    trt_vfs_mark_z_deleted_utf16(path, 0, 0);
+    set_errno_from_host(EEXIST);
+    return -1;
+  }
   char host[1024];
-  resolve_guest_path(p, nullptr, true, host, sizeof(host));
+  resolve_guest_path(p, wp, true, host, sizeof(host));
   trt_vfs_ensure_parents(host);
 #ifdef _WIN32
   int r = _mkdir(host);
@@ -3325,25 +3339,14 @@ i32 TRT_GUEST_ABI crt__mkdir(const char* p) {
   int r = mkdir(host, 0755);
 #endif
   if (r == 0) {
-    u16 w[512];
-    ascii_to_u16(p, w, 512);
-    trt_vfs_mark_z_deleted_utf16(w, 0, 1);
+    trt_vfs_mark_z_deleted_utf16(path, 0, 1);
+  } else {
+    set_errno_from_host(errno);
   }
   return r;
 }
-i32 TRT_GUEST_ABI crt__wmkdir(const u16* p) {
-  if (!p) return -1;
-  char host[1024];
-  resolve_guest_path(nullptr, p, true, host, sizeof(host));
-  trt_vfs_ensure_parents(host);
-#ifdef _WIN32
-  int r = _mkdir(host);
-#else
-  int r = mkdir(host, 0755);
-#endif
-  if (r == 0) trt_vfs_mark_z_deleted_utf16(p, 0, 1);
-  return r;
-}
+i32 TRT_GUEST_ABI crt__mkdir(const char* p) { return crt_mkdir_path_impl(p, nullptr); }
+i32 TRT_GUEST_ABI crt__wmkdir(const u16* p) { return crt_mkdir_path_impl(nullptr, p); }
 i32 TRT_GUEST_ABI crt__rmdir(const char* p) {
   if (!p) { set_errno_from_host(EINVAL); return -1; }
   u16 w[512];

@@ -21,6 +21,7 @@
 - The active offline gate passes after the baseline repair. Linux hosts where `process_vm_readv` is unavailable now use a shared `/proc/self/maps` readability check for unwind, pointer, security-descriptor, and menu probes; the Xbox `VirtualQuery` path is unchanged.
 - The PE32 ABI table includes the reported `dbghelp`/`dbgcore` entries and the conformance baseline is at zero gaps. This is offline ABI evidence, not a new game-tier claim.
 - If the host kernel provides no working soft-dirty bits, `GetWriteWatch` fails named with `ERROR_INVALID_PARAMETER` and returns no fabricated dirty addresses. Affected GC users must take the documented MPROTECT_VDB fallback.
+- CRT `_mkdir`/`_wmkdir` now preserve existing Z: read-view directories instead of replacing them with an empty write shadow: they return `EEXIST`, clear stale marks, and keep base enumeration visible. This is offline VFS evidence for the Severed Chains mod-directory investigation targeting Series S Dev Mode UWP/MSIX, not a hardware compatibility claim.
 
 ## Verified games
 
