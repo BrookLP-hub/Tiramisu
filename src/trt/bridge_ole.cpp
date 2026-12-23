@@ -182,6 +182,10 @@ void TRT_GUEST_ABI ole_CoFreeUnusedLibrariesEx(u32 delay, u32 reserved) {
 int TRT_GUEST_ABI ole_CoCreateInstance(const void* clsid, void* outer,
                                        u32 context, const void* iid,
                                        void** out) {
+  gap_trace_record("CoCreateInstance");
+  struct co_create_return_probe {
+    ~co_create_return_probe() { gap_trace_record("CoCreateInstance.return"); }
+  } return_probe;
   if (!clsid || !iid || !out) return E_INVALIDARG_;
   *out = nullptr;
   if (outer) return E_NOINTERFACE_;  // no aggregation

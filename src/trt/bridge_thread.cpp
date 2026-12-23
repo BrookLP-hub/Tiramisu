@@ -4498,6 +4498,9 @@ u64 TRT_STDCALL trt_OpenEventA(u32 access, int inherit, const char* name) {
 
 int TRT_STDCALL trt_SetEvent(u64 handle) {
   gap_trace_record("SetEvent");
+  struct set_event_return_probe {
+    ~set_event_return_probe() { gap_trace_record("SetEvent.return"); }
+  } return_probe;
   std::lock_guard<std::mutex> lk(g_obj_mu);
   sync_object* o = object_for_locked(handle);
   if (!o || o->kind != OBJ_EVENT) {

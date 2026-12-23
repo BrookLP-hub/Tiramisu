@@ -1593,6 +1593,11 @@ int TRT_GUEST_ABI trt_DirectInput8Create(void* hinst, u32 version,
                                          const u8* riid, void** out,
                                          void* unk) {
   gap_trace_record("DirectInput8Create");
+  struct direct_input_create_return_probe {
+    ~direct_input_create_return_probe() {
+      gap_trace_record("DirectInput8Create.return");
+    }
+  } return_probe;
   (void)hinst; (void)version; (void)riid; (void)unk;
   if (!out) return E_NOTIMPL_;
   *out = &g_di8_obj;
@@ -1609,6 +1614,12 @@ int TRT_GUEST_ABI trt_DirectInput8Create(void* hinst, u32 version,
 // NOTE: factories are invoked by the HOST ole bridge (plain SysV); only the
 // vtbl methods of the returned object are TRT_GUEST_ABI.
 int dinput8_com_factory(const void* iid, void** out, void* user) {
+  gap_trace_record("DirectInput8ComFactory");
+  struct direct_input_factory_return_probe {
+    ~direct_input_factory_return_probe() {
+      gap_trace_record("DirectInput8ComFactory.return");
+    }
+  } return_probe;
   (void)user;
   if (!iid || !out) return (int)0x80070057;  // E_INVALIDARG
   *out = &g_di8_obj;

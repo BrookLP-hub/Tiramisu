@@ -386,7 +386,16 @@ int main(int argc, char** argv) {
           "WaitForSingleObject reports WAIT_FAILED and ERROR_INVALID_HANDLE");
     auto* event = trt_CreateEventW(nullptr, 0, 0, nullptr);
     const auto handle = reinterpret_cast<u64>(event);
-    CHECK(event && trt_SetEvent(handle) && trt_WaitForSingleObject(handle, 0) == 0 &&
+    gap_trace_begin_launch();
+    const int set_result = event ? trt_SetEvent(handle) : 0;
+    trt_launch_api_entry set_event_apis[2]{};
+    u64 set_event_calls = 0;
+    CHECK(set_result && gap_trace_launch_tail(set_event_apis, 2, &set_event_calls) == 2 &&
+              set_event_calls == 2 &&
+              strcmp(set_event_apis[0].name, "SetEvent.return") == 0 &&
+              strcmp(set_event_apis[1].name, "SetEvent") == 0,
+          "SetEvent gap trace records entry and post-unlock return");
+    CHECK(event && set_result && trt_WaitForSingleObject(handle, 0) == 0 &&
               trt_WaitForSingleObject(handle, 0) == 0x102u,
           "auto-reset event wakes once, then times out");
     if (event) trt_CloseHandle(event);
