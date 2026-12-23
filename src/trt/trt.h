@@ -378,6 +378,7 @@ int trt_vfs_resolve_z_pair_utf16(const u16* guest_path, char* ov_out,
                                  size_t ov_cap, char* ro_out, size_t ro_cap,
                                  char* rel_out, size_t rel_cap);
 int trt_vfs_is_z_deleted_rel(const char* z_rel, int is_child);
+int trt_vfs_is_z_deleted_rel_ov(const char* z_rel, int ov_exists);
 int trt_vfs_is_z_opaque_rel(const char* z_rel);
 void trt_vfs_mark_z_deleted_utf16(const u16* guest_path, int is_deleted,
                                   int is_dir);
