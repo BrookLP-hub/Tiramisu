@@ -992,23 +992,7 @@ int TRT_STDCALL trt_SetThreadLocale(u32 lcid) {
 // (EFAULT on unmapped, no signal), Windows uses VirtualQuery -- the same
 // conservative contract as bridge_kernel32's page_readable.
 static bool gap_page_readable(const void* p) {
-  if (!p) return false;
-#if defined(_WIN32)
-  MEMORY_BASIC_INFORMATION mbi{};
-  if (!VirtualQuery(p, &mbi, sizeof(mbi))) return false;
-  if (mbi.State != MEM_COMMIT) return false;
-  return (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) == 0;
-#elif defined(__linux__)
-  char scratch;
-  struct iovec local { &scratch, 1 };
-  struct iovec remote { const_cast<void*>(p), 1 };
-  const int saved = errno;
-  const ssize_t r = ::process_vm_readv(::getpid(), &local, 1, &remote, 1, 0);
-  errno = saved;
-  return r >= 0;
-#else
-  return true;
-#endif
+  return p && trt_host_page_readable(p);
 }
 static bool gap_range_readable(const void* p, u64 len) {
   if (!p) return len == 0;

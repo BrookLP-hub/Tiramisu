@@ -256,7 +256,7 @@ bool parse_wav(const u8* buf, u32 len, wav_info* out) {
 void winmm_submit_pcm(const void* pcm, u32 bytes, u32 rate, u32 channels,
                       u32 bits, bool is_float) {
   if (!pcm || !bytes) return;
-  void (*submit)(const void*, u32, u32, u32, u32, void*) = nullptr;
+  int (*submit)(const void*, u32, u32, u32, u32, void*) = nullptr;
   void* user = nullptr;
   trt_audio_get_hooks(&submit, &user);
   if (!submit) return;

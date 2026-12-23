@@ -175,12 +175,12 @@ u32 src_bytes_per(const al_buf* b) {
 
 // ---- drain: what the sink consumed becomes "processed" ----
 // the sink hook is fetched lazily in trt_openal_pump (single guest thread)
-void (*g_submit)(const void*, u32, u32, u32, u32, void*) = nullptr;
+int (*g_submit)(const void*, u32, u32, u32, u32, void*) = nullptr;
 void* g_submit_user = nullptr;
 
 // defined in bridge_audio.cpp (C linkage, file scope)
-extern "C" void trt_audio_get_hooks(void (**submit)(const void*, u32, u32, u32,
-                                                    u32, void*),
+extern "C" void trt_audio_get_hooks(int (**submit)(const void*, u32, u32, u32,
+                                                   u32, void*),
                                     void** user);
 
 // drain ONE buffer from a playing source: submit its PCM, mark processed.

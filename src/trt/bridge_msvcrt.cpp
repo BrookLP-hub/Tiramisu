@@ -2565,6 +2565,32 @@ i32 TRT_GUEST_ABI crt_vfprintf(void* gf, const char* fmt, const u64* va) {
   return n;
 }
 
+#if !defined(_WIN32)
+static i32 crt_vfprintf_host(FILE* gf, const char* fmt, const u64* va) {
+  if (!gf || !fmt) {
+    set_errno_from_host(EINVAL);
+    return -1;
+  }
+  char buf[1024];
+  const int n = format_ms_va_ptr(buf, sizeof(buf), fmt, va);
+  if (n < 0) return n;
+  if (n < (int)sizeof(buf)) {
+    if (fwrite(buf, 1, (size_t)n, gf) == (size_t)n) return n;
+    set_errno_from_host(errno ? errno : EIO);
+    return -1;
+  }
+  std::unique_ptr<char[]> big(new (std::nothrow) char[(size_t)n + 1]);
+  if (!big) {
+    set_errno_from_host(ENOMEM);
+    return -1;
+  }
+  format_ms_va_ptr(big.get(), (size_t)n + 1, fmt, va);
+  if (fwrite(big.get(), 1, (size_t)n, gf) == (size_t)n) return n;
+  set_errno_from_host(errno ? errno : EIO);
+  return -1;
+}
+#endif
+
 i32 TRT_GUEST_ABI crt_fprintf(void* gf, const char* fmt, ...) {
   char buf[1024];
   ms_va_list ap;
@@ -2611,7 +2637,11 @@ i32 TRT_GUEST_ABI crt_vfprintf_vfs(void* gf, const char* fmt, const u64* va) {
     trt_vfs_printf_routed_note();
     return crt_vfprintf(gf, fmt, va);
   }
+#if defined(_WIN32)
   return vfprintf((FILE*)gf, fmt, (va_list)va);
+#else
+  return crt_vfprintf_host((FILE*)gf, fmt, va);
+#endif
 }
 i32 TRT_GUEST_ABI crt_fprintf_vfs(void* gf, const char* fmt, ...) {
   ms_va_list ap;
@@ -2623,7 +2653,11 @@ i32 TRT_GUEST_ABI crt_fprintf_vfs(void* gf, const char* fmt, ...) {
     trt_vfs_printf_routed_note();
     r = crt_vfprintf(gf, fmt, (const u64*)ap);
   } else {
+#if defined(_WIN32)
     r = vfprintf((FILE*)gf, fmt, (va_list)ap);
+#else
+    r = crt_vfprintf_host((FILE*)gf, fmt, (const u64*)ap);
+#endif
   }
   ms_va_end(ap);
   return r;
@@ -2634,6 +2668,7 @@ i32 TRT_GUEST_ABI crt_fprintf_vfs(void* gf, const char* fmt, ...) {
 // __stdio_common_vfprintf (23:48-Runde, Bind-Log: "api-ms-win-crt-
 // stdio-l1-1-0.dll!__stdio_common_vfprintf -> <echte ucrtbase>").
 // Slot-Logik identisch zu Fix 62, nur der echte Einstiegspunkt:
+#if defined(_WIN32)
 typedef i32 (TRT_GUEST_ABI* pfn__stdio_common_vfprintf)(u64, void*, const char*, void*, const u64*);
 static pfn__stdio_common_vfprintf trt_real_stdio_common_vfprintf() {
   static pfn__stdio_common_vfprintf fn = []() -> pfn__stdio_common_vfprintf {
@@ -2642,6 +2677,7 @@ static pfn__stdio_common_vfprintf trt_real_stdio_common_vfprintf() {
   }();
   return fn;
 }
+#endif
 // .270 FIX 62c: os::flockfile/funlockfile (os_windows.cpp:5222-5227) laufen
 // auf echtes _lock_file/_unlock_file - ULs FileLocker (logFileStreamOutput
 // write_blocking, Zeile 173) ruft sie VOR jedem jio_fprintf mit dem FILE*
@@ -2669,14 +2705,22 @@ i32 TRT_GUEST_ABI crt__lock_file_vfs(void* gf) {
     snprintf(msg, sizeof(msg), "crt: _lock_file non-bridge file*=%p -> real CRT (FIX 63)", gf);
     trt_core_log(msg);
   }
+#if defined(_WIN32)
   _lock_file((FILE*)gf);
+#else
+  flockfile((FILE*)gf);
+#endif
   return 0;
 }
 void TRT_GUEST_ABI crt__unlock_file_vfs(void* gf) {
   int slot = -1;
   os_file_of(gf, &slot);
   if (slot >= 0) return;
+#if defined(_WIN32)
   _unlock_file((FILE*)gf);
+#else
+  funlockfile((FILE*)gf);
+#endif
 }
 i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
                                                  const char* fmt, void* locale,
@@ -2701,6 +2745,7 @@ i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
     trt_vfs_printf_routed_note();
     return crt_vfprintf(gf, fmt, va);
   }
+#if defined(_WIN32)
   pfn__stdio_common_vfprintf fn = trt_real_stdio_common_vfprintf();
   if (fn) {
     static std::atomic<bool> real_noted{false};
@@ -2774,6 +2819,11 @@ i32 TRT_GUEST_ABI crt__stdio_common_vfprintf_vfs(u64 options, void* gf,
     return fn(options, gf, fmt, locale, va);
   }
   return vfprintf((FILE*)gf, fmt, (va_list)va);
+#else
+  (void)options;
+  (void)locale;
+  return crt_vfprintf_host((FILE*)gf, fmt, va);
+#endif
 }
 // ---------- wide formatters + sprintf / sscanf ----------------------------
 template <typename NextU64>
@@ -3333,7 +3383,16 @@ i32 TRT_GUEST_ABI crt__wrename(const u16* oldp, const u16* newp) {
   const bool res_new =
       resolve_guest_path(nullptr, newp, true, host_new, sizeof(host_new));
   if (res_old && res_new) {
-    if (MoveFileExA(host_old, host_new, MOVEFILE_REPLACE_EXISTING)) {
+#if defined(_WIN32)
+    const int move_ok = MoveFileExA(host_old, host_new, MOVEFILE_REPLACE_EXISTING);
+    const unsigned long move_error = move_ok ? 0 : (unsigned long)GetLastError();
+    const int move_errno = move_error == ERROR_ACCESS_DENIED ? EACCES : ENOENT;
+#else
+    const int move_ok = rename(host_old, host_new) == 0;
+    const unsigned long move_error = move_ok ? 0 : (unsigned long)errno;
+    const int move_errno = (int)move_error;
+#endif
+    if (move_ok) {
       static std::atomic<unsigned> oks{0};
       if (oks.fetch_add(1) < 4) {
         char omsg[420];
@@ -3349,10 +3408,10 @@ i32 TRT_GUEST_ABI crt__wrename(const u16* oldp, const u16* newp) {
       char fmsg[420];
       snprintf(fmsg, sizeof(fmsg),
                "crt: _wrename MOVE-FAIL old_host=%.180s new_host=%.180s gle=%lu (FIX 82)",
-               host_old, host_new, (unsigned long)GetLastError());
+               host_old, host_new, move_error);
       trt_core_log(fmsg);
     }
-    set_errno_from_host(GetLastError() == ERROR_ACCESS_DENIED ? EACCES : ENOENT);
+    set_errno_from_host(move_errno);
     return -1;
   }
   {
@@ -9651,7 +9710,7 @@ i32 TRT_GUEST_ABI crt__wopen(const u16* path, i32 oflags, ...) {
   // Sicht und Slot loggen (Rate-Limit 16) - die naechste Runde sieht dann,
   // OB classes.jsa hier ankommt und was die fd-Route liefert.
   {
-    if (narrow && (strstr(narrow, ".jsa") || strstr(narrow, ".log"))) {
+    if (strstr(narrow, ".jsa") || strstr(narrow, ".log")) {
       static std::atomic<unsigned> oks{0};
       if (oks.fetch_add(1) < 16) {
         char omsg[460];

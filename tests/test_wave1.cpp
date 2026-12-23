@@ -1602,16 +1602,22 @@ int main() {
         void* addrs[8] = {};
         u32 gran = 0;
         const u32 rc = pGww(0 /*no reset*/, gc, 1 << 20, addrs, &n, &gran);
-        CHECK(rc == 0, "GetWriteWatch answers success (host passthrough or soft-dirty)");
-        CHECK(n == 2 && addrs[0] == gc &&
-                  addrs[1] == (void*)((u8*)gc + 3 * 4096),
-              "GetWriteWatch reports exactly the 2 written pages, page-granular");
-        // reset then re-query: clean means n == 0
-        if (pRww) pRww(gc, 1 << 20);
-        u64 n2 = 8;
-        void* addrs2[8] = {};
-        const u32 rc2 = pGww(0, gc, 1 << 20, addrs2, &n2, &gran);
-        CHECK(rc2 == 0 && n2 == 0, "after ResetWriteWatch the region reports clean");
+        if (rc == 0) {
+          CHECK(gran == 4096 && n == 2 && addrs[0] == gc &&
+                    addrs[1] == (void*)((u8*)gc + 3 * 4096),
+                "GetWriteWatch reports exactly the 2 written pages, page-granular");
+          // reset then re-query: clean means n == 0
+          if (pRww) pRww(gc, 1 << 20);
+          u64 n2 = 8;
+          void* addrs2[8] = {};
+          const u32 rc2 = pGww(0, gc, 1 << 20, addrs2, &n2, &gran);
+          CHECK(rc2 == 0 && n2 == 0, "after ResetWriteWatch the region reports clean");
+        } else {
+          CHECK(rc == (u32)-1 && trt_GetLastError() == 87 && n == 0,
+                "GetWriteWatch names ERROR_INVALID_PARAMETER when soft-dirty is unavailable");
+          CHECK(gran == 4096 && addrs[0] == nullptr && addrs[1] == nullptr,
+                "GetWriteWatch failure returns no fabricated dirty addresses");
+        }
         pValloc(gc, 0, 0x8000u /*MEM_RELEASE*/, 0);
       }
     }

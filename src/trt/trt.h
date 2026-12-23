@@ -337,6 +337,7 @@ extern void trt_stub_thunk(void);
 void trt_modules_register_defaults(void);
 
 // bridge + vfs boot (declared for hosts/tests; defined in bridge_kernel32.cpp)
+bool trt_host_page_readable(const void* p);
 void trt_bridge_boot(const trt_backend* be);
 int trt_bridge_register_kernel32(void);
 void trt_bridge_new_thread_id(u32 id);

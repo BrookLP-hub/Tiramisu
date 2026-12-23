@@ -101,15 +101,11 @@ void trt_audio_set_hooks(int (*submit)(const void* pcm, u32 bytes, u32 rate,
   g_single_user = user;
 }
 
-void trt_audio_get_hooks(void (**submit)(const void* pcm, u32 bytes, u32 rate,
-                                         u32 channels, u32 bytes_per_sample,
-                                         void* user),
+void trt_audio_get_hooks(int (**submit)(const void* pcm, u32 bytes, u32 rate,
+                                        u32 channels, u32 bytes_per_sample,
+                                        void* user),
                          void** user) {
-  // NOTE: bridge_audio.h declares get_hooks with a void-returning fn
-  // pointer but set_hooks with an int-returning one. Cast to match the
-  // declared out-param type; the return value is ignored by callers.
-  if (submit)
-    *submit = (void (*)(const void*, u32, u32, u32, u32, void*))g_single_hook;
+  if (submit) *submit = g_single_hook;
   if (user) *user = g_single_user;
 }
 
