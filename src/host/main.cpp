@@ -4783,6 +4783,9 @@ struct tiramisu_host
                (unsigned long long)r14, (unsigned long long)r15);
       longan::log_line(buf);
 
+      if (code == 0xc0000005u)
+        trt_jvm_diag_dump_fault(rip, rbx, rcx, r14, r15, nullptr);
+
       if (pc_bytes) {
         char pre_hex[384] = "";
         const u8* pre_pc = pc_bytes - 96;

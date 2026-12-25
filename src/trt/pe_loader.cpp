@@ -27,6 +27,7 @@
 #  include <pthread.h>
 #endif
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <vector>
 #include <string>
@@ -94,6 +95,468 @@ static u32 g_guest_tls_next = k_guest_tls_first_index;
 static std::atomic<u32> g_tls_epoch{1};
 static std::vector<tls_template> g_tls_templates;
 static std::vector<u32> g_revoked_tls_templates;
+
+namespace {
+
+constexpr size_t kDiagTableSize = 131072;
+constexpr unsigned kDiagHashBits = 17;
+constexpr u64 kDiagJvmPreferredBase = 0x180000000ull;
+constexpr u64 kDiagJvmSize = 0xf2c000ull;
+constexpr u64 kDiagJvmEntry = 0xa7f800ull;
+constexpr u64 kDiagFaultRva = 0x80c4a0ull;
+
+enum DiagAllocState {
+  DIAG_ALLOC_EMPTY = 0,
+  DIAG_ALLOC_ALLOCATED,
+  DIAG_ALLOC_FREED,
+  DIAG_ALLOC_REALLOCATING,
+  DIAG_ALLOC_UNTRACKED
+};
+
+struct DiagAllocEntry {
+  const void* ptr;
+  u64 alloc_seq;
+  u64 free_seq;
+  u64 alloc_caller;
+  u64 free_caller;
+  u64 free_frames[4];
+  u32 alloc_tid;
+  u32 free_tid;
+  DiagAllocState state;
+};
+
+struct DiagReallocGuard {
+  DiagAllocEntry entry;
+  u64 caller = 0;
+  u64 frames[4] = {};
+  u32 tid = 0;
+  bool active = false;
+};
+
+using DiagMallocFn = void* (TRT_GUEST_ABI *)(size_t);
+using DiagReallocFn = void* (TRT_GUEST_ABI *)(void*, size_t);
+using DiagFreeFn = void (TRT_GUEST_ABI *)(void*);
+
+DiagAllocEntry g_diag_allocs[kDiagTableSize];
+std::timed_mutex g_diag_alloc_mu;
+std::mutex g_diag_bind_mu;
+u64 g_diag_seq = 0;
+std::atomic<u64> g_diag_overflow{0};
+const trt_image* g_diag_image = nullptr;
+DiagMallocFn g_diag_malloc = nullptr;
+DiagReallocFn g_diag_realloc = nullptr;
+DiagFreeFn g_diag_free = nullptr;
+
+bool diag_ieq(const char* a, const char* b) {
+  if (!a || !b) return false;
+  while (*a && *b) {
+    char ca = *a++;
+    char cb = *b++;
+    if (ca >= 'A' && ca <= 'Z') ca = (char)(ca - 'A' + 'a');
+    if (cb >= 'A' && cb <= 'Z') cb = (char)(cb - 'A' + 'a');
+    if (ca != cb) return false;
+  }
+  return *a == *b;
+}
+
+bool diag_jvm_signature(const trt_image* img) {
+  return img && !img->is_pe32 &&
+         img->preferred_base == kDiagJvmPreferredBase &&
+         img->size_of_image == kDiagJvmSize &&
+         img->entry_rva == kDiagJvmEntry;
+}
+
+size_t diag_hash(const void* ptr) {
+  u64 value = (u64)(uintptr_t)ptr >> 4;
+  value *= 0x9e3779b97f4a7c15ull;
+  return (size_t)(value >> (64 - kDiagHashBits));
+}
+
+DiagAllocEntry* diag_find_any_locked(const void* ptr) {
+  const size_t start = diag_hash(ptr);
+  for (size_t n = 0; n < kDiagTableSize; ++n) {
+    DiagAllocEntry& entry = g_diag_allocs[(start + n) & (kDiagTableSize - 1)];
+    if (!entry.ptr) return nullptr;
+    if (entry.ptr == ptr) return &entry;
+  }
+  return nullptr;
+}
+
+DiagAllocEntry* diag_find_tracked_locked(const void* ptr) {
+  DiagAllocEntry* entry = diag_find_any_locked(ptr);
+  return entry && entry->state != DIAG_ALLOC_UNTRACKED &&
+                 entry->state != DIAG_ALLOC_EMPTY
+             ? entry
+             : nullptr;
+}
+
+void diag_capture_frames(u64 frames[4]) {
+  frames[0] = frames[1] = frames[2] = frames[3] = 0;
+#if defined(_WIN32)
+  void* raw[4] = {};
+  const USHORT count = RtlCaptureStackBackTrace(1, 4, raw, nullptr);
+  for (USHORT i = 0; i < count && i < 4; ++i)
+    frames[i] = (u64)(uintptr_t)raw[i];
+#endif
+}
+
+void diag_insert_allocated_locked(const void* ptr, u64 caller, u32 tid) {
+  const size_t start = diag_hash(ptr);
+  DiagAllocEntry* reusable = nullptr;
+  DiagAllocEntry* selected = nullptr;
+  for (size_t n = 0; n < kDiagTableSize; ++n) {
+    DiagAllocEntry& entry = g_diag_allocs[(start + n) & (kDiagTableSize - 1)];
+    if (entry.ptr == ptr) {
+      selected = &entry;
+      break;
+    }
+    if (!reusable && (!entry.ptr || entry.state == DIAG_ALLOC_UNTRACKED))
+      reusable = &entry;
+    if (!entry.ptr) break;
+  }
+  if (!selected) selected = reusable;
+  if (!selected) {
+    g_diag_overflow.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
+  DiagAllocEntry fresh{};
+  if (selected->ptr == ptr) {
+    fresh.free_seq = selected->free_seq;
+    fresh.free_caller = selected->free_caller;
+    fresh.free_tid = selected->free_tid;
+    memcpy(fresh.free_frames, selected->free_frames, sizeof(fresh.free_frames));
+  }
+  fresh.ptr = ptr;
+  fresh.alloc_seq = ++g_diag_seq;
+  fresh.alloc_caller = caller;
+  fresh.alloc_tid = tid;
+  fresh.state = DIAG_ALLOC_ALLOCATED;
+  *selected = fresh;
+}
+
+void diag_mark_allocated(const void* ptr, u64 caller, u32 tid) {
+  if (!ptr) return;
+  std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+  diag_insert_allocated_locked(ptr, caller, tid);
+}
+
+void diag_mark_freed(const void* ptr, u64 caller, u32 tid) {
+  if (!ptr) return;
+  std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+  DiagAllocEntry* entry = diag_find_tracked_locked(ptr);
+  if (!entry || entry->state != DIAG_ALLOC_ALLOCATED) return;
+  diag_capture_frames(entry->free_frames);
+  entry->state = DIAG_ALLOC_FREED;
+  entry->free_seq = ++g_diag_seq;
+  entry->free_caller = caller;
+  entry->free_tid = tid;
+}
+
+void diag_realloc_begin(const void* ptr, u64 caller, u32 tid,
+                        DiagReallocGuard* guard) {
+  memset(guard, 0, sizeof(*guard));
+  guard->caller = caller;
+  guard->tid = tid;
+  if (!ptr) return;
+  std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+  DiagAllocEntry* entry = diag_find_tracked_locked(ptr);
+  if (!entry || entry->state != DIAG_ALLOC_ALLOCATED) return;
+  guard->entry = *entry;
+  guard->active = true;
+  entry->state = DIAG_ALLOC_REALLOCATING;
+  diag_capture_frames(guard->frames);
+}
+
+void diag_realloc_end(const void* ptr, void* result, size_t size,
+                      DiagReallocGuard* guard) {
+  std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+  if (!guard->active) {
+    if (result && size == 16)
+      diag_insert_allocated_locked(result, guard->caller, guard->tid);
+    return;
+  }
+  DiagAllocEntry* entry = diag_find_any_locked(ptr);
+  if (!entry) return;
+  if (size == 0) {
+    if (result == ptr) {
+      entry->state = DIAG_ALLOC_UNTRACKED;
+      return;
+    }
+    entry->state = DIAG_ALLOC_FREED;
+    entry->free_seq = ++g_diag_seq;
+    entry->free_caller = guard->caller;
+    entry->free_tid = guard->tid;
+    memcpy(entry->free_frames, guard->frames, sizeof(entry->free_frames));
+    return;
+  }
+  if (!result) {
+    *entry = guard->entry;
+    return;
+  }
+  if (result == ptr) {
+    if (size != 16) {
+      entry->state = DIAG_ALLOC_UNTRACKED;
+      return;
+    }
+    DiagAllocEntry updated = guard->entry;
+    updated.alloc_seq = ++g_diag_seq;
+    updated.alloc_caller = guard->caller;
+    updated.alloc_tid = guard->tid;
+    updated.state = DIAG_ALLOC_ALLOCATED;
+    *entry = updated;
+    return;
+  }
+  entry->state = DIAG_ALLOC_FREED;
+  entry->free_seq = ++g_diag_seq;
+  entry->free_caller = guard->caller;
+  entry->free_tid = guard->tid;
+  memcpy(entry->free_frames, guard->frames, sizeof(entry->free_frames));
+  if (size == 16) diag_insert_allocated_locked(result, guard->caller, guard->tid);
+}
+
+void diag_format_pc(u64 pc, char* out, size_t cap) {
+  const trt_image* image = g_diag_image;
+  if (image && image->base && pc >= (u64)(uintptr_t)image->base &&
+      pc < (u64)(uintptr_t)image->base + image->size_of_image) {
+    snprintf(out, cap, "jvm.dll+0x%llx",
+             (unsigned long long)(pc - (u64)(uintptr_t)image->base));
+  } else {
+    snprintf(out, cap, "0x%llx", (unsigned long long)pc);
+  }
+}
+
+void diag_format_entry(const DiagAllocEntry& entry, char* out, size_t cap) {
+  char alloc_pc[64];
+  char free_pc[64];
+  char frame0[64];
+  char frame1[64];
+  char frame2[64];
+  char frame3[64];
+  diag_format_pc(entry.alloc_caller, alloc_pc, sizeof(alloc_pc));
+  diag_format_pc(entry.free_caller, free_pc, sizeof(free_pc));
+  diag_format_pc(entry.free_frames[0], frame0, sizeof(frame0));
+  diag_format_pc(entry.free_frames[1], frame1, sizeof(frame1));
+  diag_format_pc(entry.free_frames[2], frame2, sizeof(frame2));
+  diag_format_pc(entry.free_frames[3], frame3, sizeof(frame3));
+  const char* state = entry.state == DIAG_ALLOC_ALLOCATED ? "allocated"
+                      : entry.state == DIAG_ALLOC_FREED ? "FREED"
+                      : entry.state == DIAG_ALLOC_REALLOCATING ? "reallocating"
+                      : "untracked";
+  snprintf(out, cap,
+           "state=%s alloc_seq=%llu alloc_tid=%u alloc_caller=%s "
+           "free_seq=%llu free_tid=%u free_caller=%s frames=%s,%s,%s,%s",
+           state, (unsigned long long)entry.alloc_seq, entry.alloc_tid, alloc_pc,
+           (unsigned long long)entry.free_seq, entry.free_tid, free_pc,
+           frame0, frame1, frame2, frame3);
+}
+
+void diag_reset_internal() {
+  std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+  memset(g_diag_allocs, 0, sizeof(g_diag_allocs));
+  g_diag_seq = 0;
+  g_diag_overflow.store(0, std::memory_order_relaxed);
+  g_diag_image = nullptr;
+  g_diag_malloc = nullptr;
+  g_diag_realloc = nullptr;
+  g_diag_free = nullptr;
+}
+
+void* TRT_GUEST_ABI diag_malloc_wrapper(size_t size) {
+  const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
+  void* result = g_diag_malloc(size);
+  if (result && size == 16) diag_mark_allocated(result, caller, trt_GetCurrentThreadId());
+  return result;
+}
+
+void TRT_GUEST_ABI diag_free_wrapper(void* ptr) {
+  const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
+  diag_mark_freed(ptr, caller, trt_GetCurrentThreadId());
+  g_diag_free(ptr);
+}
+
+void* TRT_GUEST_ABI diag_realloc_wrapper(void* ptr, size_t size) {
+  const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
+  DiagReallocGuard guard;
+  diag_realloc_begin(ptr, caller, trt_GetCurrentThreadId(), &guard);
+  void* result = g_diag_realloc(ptr, size);
+  diag_realloc_end(ptr, result, size, &guard);
+  return result;
+}
+
+bool diag_read_u64(u64 address, u64* out) {
+  if (!address || !out) return false;
+#if defined(_WIN32)
+  MEMORY_BASIC_INFORMATION memory{};
+  if (!VirtualQuery((const void*)(uintptr_t)address, &memory, sizeof(memory)) ||
+      memory.State != MEM_COMMIT ||
+      (memory.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0)
+    return false;
+  const u64 begin = (u64)(uintptr_t)memory.BaseAddress;
+  if (address < begin || address + sizeof(u64) < address ||
+      address + sizeof(u64) > begin + memory.RegionSize)
+    return false;
+#endif
+  memcpy(out, (const void*)(uintptr_t)address, sizeof(*out));
+  return true;
+}
+
+}
+
+extern "C" void* trt_jvm_diag_override(const trt_image* img, const char* module,
+                                        const char* symbol, void* fn) {
+  if (!fn || !diag_jvm_signature(img) || !symbol ||
+      !diag_ieq(module, "api-ms-win-crt-heap-l1-1-0.dll"))
+    return fn;
+  const bool is_malloc = strcmp(symbol, "malloc") == 0;
+  const bool is_realloc = strcmp(symbol, "realloc") == 0;
+  const bool is_free = strcmp(symbol, "free") == 0;
+  if (!is_malloc && !is_realloc && !is_free) return fn;
+  std::lock_guard<std::mutex> bind_lock(g_diag_bind_mu);
+  if (g_diag_image != img) {
+    diag_reset_internal();
+    g_diag_image = img;
+    trt_core_log("jvm-diag: armed Corretto 25.0.0.36.2 UCRT tracker (FIX 101)");
+  }
+  if (is_malloc) {
+    g_diag_malloc = (DiagMallocFn)fn;
+    return (void*)&diag_malloc_wrapper;
+  }
+  if (is_realloc) {
+    g_diag_realloc = (DiagReallocFn)fn;
+    return (void*)&diag_realloc_wrapper;
+  }
+  g_diag_free = (DiagFreeFn)fn;
+  return (void*)&diag_free_wrapper;
+}
+
+extern "C" void trt_jvm_diag_reset(void) {
+  std::lock_guard<std::mutex> bind_lock(g_diag_bind_mu);
+  diag_reset_internal();
+}
+
+extern "C" int trt_jvm_diag_format_allocation(const void* ptr, char* out,
+                                               size_t cap) {
+  if (!out || !cap) return 0;
+  out[0] = 0;
+  std::unique_lock<std::timed_mutex> lock(g_diag_alloc_mu, std::defer_lock);
+  if (!lock.try_lock_for(std::chrono::milliseconds(100))) {
+    snprintf(out, cap, "state=busy");
+    return -1;
+  }
+  DiagAllocEntry* entry = ptr ? diag_find_tracked_locked(ptr) : nullptr;
+  if (!entry) {
+    snprintf(out, cap, "state=untracked");
+    return 0;
+  }
+  const DiagAllocEntry copy = *entry;
+  lock.unlock();
+  diag_format_entry(copy, out, cap);
+  return 1;
+}
+
+extern "C" u64 trt_jvm_diag_overflow_count(void) {
+  return g_diag_overflow.load(std::memory_order_relaxed);
+}
+
+extern "C" int trt_jvm_diag_dump_fault(u64 pc, u64 rbx, u64 rcx, u64 r14,
+                                        u64 r15, void (*log)(const char*)) {
+  auto emit = [log](const char* line) {
+    if (log) log(line); else trt_core_log(line);
+  };
+  trt_image* target = nullptr;
+  const int image_count = trt_images_count();
+  for (int i = 0; i < image_count; ++i) {
+    trt_image* image = trt_images_nth(i);
+    if (!diag_jvm_signature(image) || !image->base) continue;
+    const u64 base = (u64)(uintptr_t)image->base;
+    if (pc >= base && pc < base + image->size_of_image &&
+        pc - base == kDiagFaultRva) {
+      target = image;
+      break;
+    }
+  }
+  if (!target || rbx != 9) return 0;
+  u64 instruction = 0;
+  if (!diag_read_u64(pc, &instruction) ||
+      (instruction & 0xffffffffull) != 0x084b8b48ull)
+    return 0;
+
+  char line[1024];
+  snprintf(line, sizeof(line),
+           "jvm-diag: RMT fault pc=%llx rbx=%llx rcx=%llx lookup=%llx table=%llx overflow=%llu",
+           (unsigned long long)pc, (unsigned long long)rbx,
+           (unsigned long long)rcx, (unsigned long long)r14,
+           (unsigned long long)r15,
+           (unsigned long long)trt_jvm_diag_overflow_count());
+  emit(line);
+
+  auto read_step = [&](u64 address, u64* value, const char* what) {
+    if (diag_read_u64(address, value)) return true;
+    snprintf(line, sizeof(line), "jvm-diag: %s read failed address=%llx", what,
+             (unsigned long long)address);
+    emit(line);
+    return false;
+  };
+
+  u64 hash = 0, table_data = 0, mask = 0, buckets = 0, first = 0;
+  if (!read_step(r14 + 8, &hash, "hash") ||
+      !read_step(r15 + 0x10, &table_data, "table_data") ||
+      !read_step(table_data + 0x18, &mask, "mask") ||
+      !read_step(table_data, &buckets, "buckets") ||
+      !read_step(buckets + (hash & mask) * 8, &first, "bucket"))
+    return 1;
+  if ((first & 2) != 0) {
+    if (!read_step(r15 + 0x18, &table_data, "redirect_table_data") ||
+        !read_step(table_data + 0x18, &mask, "redirect_mask") ||
+        !read_step(table_data, &buckets, "redirect_buckets") ||
+        !read_step(buckets + (hash & mask) * 8, &first, "redirect_bucket"))
+      return 1;
+  }
+
+  u64 node = first & ~3ull;
+  for (unsigned index = 0; index < 64 && node; ++index) {
+    u64 next = 0, value = 0;
+    if (!read_step(node, &next, "node_next") ||
+        !read_step(node + 8, &value, "node_value"))
+      break;
+    char allocation[512];
+    trt_jvm_diag_format_allocation((const void*)(uintptr_t)node,
+                                   allocation, sizeof(allocation));
+    snprintf(line, sizeof(line),
+             "jvm-diag: node[%u] addr=%llx next=%llx value=%llx %s", index,
+             (unsigned long long)node, (unsigned long long)next,
+             (unsigned long long)value, allocation);
+    emit(line);
+    if (next == rbx && value == rcx) {
+      snprintf(line, sizeof(line), "jvm-diag: previous_node=%llx",
+               (unsigned long long)node);
+      emit(line);
+      const u64 dump_base = node >= 16 ? node - 16 : node;
+      for (unsigned part = 0; part < 4; ++part) {
+        const u64 address = dump_base + part * 16;
+        u64 first_word = 0, second_word = 0;
+        if (!read_step(address, &first_word, "previous_dump") ||
+            !read_step(address + 8, &second_word, "previous_dump"))
+          break;
+        snprintf(line, sizeof(line),
+                 "jvm-diag: previous[%+d] addr=%llx q0=%016llx q1=%016llx",
+                 (int)(part * 16) - (node >= 16 ? 16 : 0),
+                 (unsigned long long)address,
+                 (unsigned long long)first_word,
+                 (unsigned long long)second_word);
+        emit(line);
+      }
+    }
+    if (!next || next < 0x10000) {
+      snprintf(line, sizeof(line), "jvm-diag: walk_stop next=%llx",
+               (unsigned long long)next);
+      emit(line);
+      break;
+    }
+    node = next;
+  }
+  return 1;
+}
 
 // .244 FIX 42: global, TLS-free registry thread-id -> that thread's CURRENT
 // guest TLS array. The first-chance repair (images.cpp) must not read
@@ -1010,6 +1473,7 @@ bool release_image_mapping(const trt_backend* be, trt_image* img) {
     return false;
   }
   img->unwind_registered = 0;
+  if (g_diag_image == img) trt_jvm_diag_reset();
   unregister_image_tls(img->tls_template_slot);
   img->tls_template_slot = 0;
   if (img->base) {
@@ -1400,6 +1864,7 @@ static int map_pe_for_dll(const trt_backend* be, const trt_resolver* rs,
           void* vfs_fn = trt_crt_vfs_override(mod_name, sym_name);
           if (vfs_fn) fn = vfs_fn;
         }
+        fn = trt_jvm_diag_override(&img, mod_name, sym_name, fn);
         if (!fn && !strict && !trt_runtime_depot_has_source(mod_name) &&
             !is_non_synthesizable_engine_mod(mod_name)) {
           // Universal Dynamic API Blanket: synthesize fail-visible adaptive thunk
@@ -1624,6 +2089,7 @@ static int map_pe_for_dll(const trt_backend* be, const trt_resolver* rs,
           sym_name = (const char*)(img.base + thunk + 2);
         }
         void* fn = rs->resolve(rs->user, mod_name, sym_name, ordinal);
+        fn = trt_jvm_diag_override(&img, mod_name, sym_name, fn);
         trt_crt_vfs_trace("DELAY", mod_name, sym_name, fn);
         if (!fn && !strict) {
           // Dynamic API Blanket: synthesize intelligent adaptive thunk with deduced return value
@@ -1682,6 +2148,10 @@ static int map_pe_for_dll(const trt_backend* be, const trt_resolver* rs,
   *out = (trt_image*)malloc(sizeof(trt_image));
   if (!*out) return fail(&img, be, TRT_ERR_ALLOC, "image struct alloc");
   memcpy(*out, &img, sizeof(img));
+  {
+    std::lock_guard<std::mutex> bind_lock(g_diag_bind_mu);
+    if (g_diag_image == &img) g_diag_image = *out;
+  }
   char line[160];
   snprintf(line, sizeof(line),
            "trt: MAPPED base=%llx preferred=%llx size=%llx entry=%llx",

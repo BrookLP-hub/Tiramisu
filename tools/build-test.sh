@@ -1636,3 +1636,7 @@ clang++ -std=c++20 -O2 -Wall -no-pie   tests/test_bink_gap.cpp "$out/libtrt.a" -
 "$out/test_bink_gap"
 clang++ -std=c++20 -O2 -Wall -no-pie   tests/test_d3d12_harden.cpp "$out/libtrt.a" -lpthread   -o "$out/test_d3d12_harden"
 "$out/test_d3d12_harden"
+
+clang++ -std=c++20 -O2 -Wall -no-pie tests/test_jvm_diag.cpp "$out/libtrt.a" -lpthread \
+  -o "$out/test_jvm_diag"
+"$out/test_jvm_diag"

@@ -1,0 +1,355 @@
+#include "../src/trt/trt.h"
+#include "../src/trt/images.h"
+
+#include <atomic>
+#include <mutex>
+#include <stdio.h>
+#include <string.h>
+#include <string>
+#include <sys/mman.h>
+#include <thread>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+
+constexpr const char* kCrtHeap = "api-ms-win-crt-heap-l1-1-0.dll";
+constexpr size_t kFakeSlotCount = 256;
+
+struct FakeSlot {
+  alignas(16) u8 bytes[64];
+  bool used;
+};
+
+FakeSlot g_slots[kFakeSlotCount];
+std::mutex g_fake_mu;
+void* g_last_freed = nullptr;
+std::atomic<bool> g_fail_realloc{false};
+std::atomic<bool> g_same_realloc{false};
+std::atomic<bool> g_free_saw_freed{false};
+std::atomic<bool> g_realloc_saw_reallocating{false};
+std::atomic<unsigned> g_malloc_calls{0};
+std::atomic<unsigned> g_free_calls{0};
+std::atomic<unsigned> g_realloc_calls{0};
+
+int failures = 0;
+std::string g_captured_log;
+
+#define CHECK(cond, msg)                                               \
+  do {                                                                 \
+    if (cond) {                                                        \
+      printf("  PASS %s\n", msg);                                     \
+    } else {                                                           \
+      printf("  FAIL %s\n", msg);                                     \
+      ++failures;                                                      \
+    }                                                                  \
+  } while (0)
+
+void put64(void* ptr, u64 value) {
+  memcpy(ptr, &value, sizeof(value));
+}
+
+FakeSlot* fake_slot(const void* ptr) {
+  const uintptr_t value = (uintptr_t)ptr;
+  for (size_t i = 0; i < kFakeSlotCount; ++i) {
+    const uintptr_t begin = (uintptr_t)g_slots[i].bytes;
+    if (value >= begin && value < begin + sizeof(g_slots[i].bytes))
+      return &g_slots[i];
+  }
+  return nullptr;
+}
+
+void* fake_allocate_locked(size_t size) {
+  if (size > sizeof(g_slots[0].bytes)) return nullptr;
+  if (g_last_freed) {
+    FakeSlot* slot = fake_slot(g_last_freed);
+    if (slot && !slot->used) {
+      slot->used = true;
+      g_last_freed = nullptr;
+      return slot->bytes;
+    }
+  }
+  for (size_t i = 0; i < kFakeSlotCount; ++i) {
+    if (g_slots[i].used) continue;
+    g_slots[i].used = true;
+    return g_slots[i].bytes;
+  }
+  return nullptr;
+}
+
+void* TRT_GUEST_ABI fake_malloc(size_t size) {
+  g_malloc_calls.fetch_add(1, std::memory_order_relaxed);
+  std::lock_guard<std::mutex> lock(g_fake_mu);
+  return fake_allocate_locked(size);
+}
+
+void TRT_GUEST_ABI fake_free(void* ptr) {
+  g_free_calls.fetch_add(1, std::memory_order_relaxed);
+  char state[1024];
+  const int tracked = trt_jvm_diag_format_allocation(ptr, state, sizeof(state));
+  if (tracked == 1 && strstr(state, "state=FREED"))
+    g_free_saw_freed.store(true, std::memory_order_relaxed);
+  std::lock_guard<std::mutex> lock(g_fake_mu);
+  FakeSlot* slot = fake_slot(ptr);
+  if (slot) slot->used = false;
+  g_last_freed = ptr;
+}
+
+void* TRT_GUEST_ABI fake_realloc(void* ptr, size_t size) {
+  g_realloc_calls.fetch_add(1, std::memory_order_relaxed);
+  if (g_fail_realloc.load(std::memory_order_relaxed)) return nullptr;
+  if (size == 0) {
+    std::lock_guard<std::mutex> lock(g_fake_mu);
+    FakeSlot* old = fake_slot(ptr);
+    if (old) old->used = false;
+    g_last_freed = ptr;
+    return nullptr;
+  }
+  char state[1024];
+  const int tracked = trt_jvm_diag_format_allocation(ptr, state, sizeof(state));
+  if (tracked == 1 && strstr(state, "state=reallocating"))
+    g_realloc_saw_reallocating.store(true, std::memory_order_relaxed);
+  std::lock_guard<std::mutex> lock(g_fake_mu);
+  if (g_same_realloc.load(std::memory_order_relaxed)) return ptr;
+  void* replacement = fake_allocate_locked(size);
+  if (!replacement) return nullptr;
+  memcpy(replacement, ptr, size < 64 ? size : 64);
+  FakeSlot* old = fake_slot(ptr);
+  if (old) old->used = false;
+  return replacement;
+}
+
+void fake_reset() {
+  std::lock_guard<std::mutex> lock(g_fake_mu);
+  memset(g_slots, 0, sizeof(g_slots));
+  g_last_freed = nullptr;
+  g_fail_realloc.store(false, std::memory_order_relaxed);
+  g_same_realloc.store(false, std::memory_order_relaxed);
+  g_free_saw_freed.store(false, std::memory_order_relaxed);
+  g_realloc_saw_reallocating.store(false, std::memory_order_relaxed);
+  g_malloc_calls.store(0, std::memory_order_relaxed);
+  g_free_calls.store(0, std::memory_order_relaxed);
+  g_realloc_calls.store(0, std::memory_order_relaxed);
+}
+
+trt_image make_image(u8* base = nullptr) {
+  trt_image image;
+  memset(&image, 0, sizeof(image));
+  image.base = base;
+  image.preferred_base = 0x180000000ull;
+  image.size_of_image = 0xf2c000ull;
+  image.entry_rva = 0xa7f800ull;
+  return image;
+}
+
+struct Bindings {
+  void* malloc_fn;
+  void* realloc_fn;
+  void* free_fn;
+};
+
+Bindings bind_crt(trt_image* image) {
+  return {
+      trt_jvm_diag_override(image, kCrtHeap, "malloc", (void*)&fake_malloc),
+      trt_jvm_diag_override(image, kCrtHeap, "realloc", (void*)&fake_realloc),
+      trt_jvm_diag_override(image, kCrtHeap, "free", (void*)&fake_free)};
+}
+
+using MallocFn = void* (TRT_GUEST_ABI *)(size_t);
+using ReallocFn = void* (TRT_GUEST_ABI *)(void*, size_t);
+using FreeFn = void (TRT_GUEST_ABI *)(void*);
+
+void capture_log(const char* line) {
+  g_captured_log += line;
+  g_captured_log += '\n';
+}
+
+void test_tracker() {
+  trt_jvm_diag_reset();
+  fake_reset();
+  trt_image image = make_image();
+  trt_image other = make_image();
+  other.size_of_image ^= 0x1000;
+  CHECK(trt_jvm_diag_override(&other, kCrtHeap, "malloc", (void*)&fake_malloc) ==
+            (void*)&fake_malloc,
+        "different JVM signature keeps original malloc");
+  CHECK(trt_jvm_diag_override(&image, "other.dll", "malloc", (void*)&fake_malloc) ==
+            (void*)&fake_malloc,
+        "different import module keeps original malloc");
+  Bindings bindings = bind_crt(&image);
+  CHECK(bindings.malloc_fn != (void*)&fake_malloc &&
+            bindings.realloc_fn != (void*)&fake_realloc &&
+            bindings.free_fn != (void*)&fake_free,
+        "signed JVM CRT imports receive diagnostic wrappers");
+
+  MallocFn malloc_fn = (MallocFn)bindings.malloc_fn;
+  ReallocFn realloc_fn = (ReallocFn)bindings.realloc_fn;
+  FreeFn free_fn = (FreeFn)bindings.free_fn;
+  char state[1024];
+  void* tracked = malloc_fn(16);
+  CHECK(tracked != nullptr, "wrapped malloc returns original allocation");
+  CHECK(trt_jvm_diag_format_allocation(tracked, state, sizeof(state)) == 1 &&
+            strstr(state, "state=allocated"),
+        "16-byte allocation is tracked");
+  void* untracked = malloc_fn(32);
+  CHECK(untracked != nullptr &&
+            trt_jvm_diag_format_allocation(untracked, state, sizeof(state)) == 0,
+        "non-16-byte allocation remains untracked");
+
+  free_fn(tracked);
+  CHECK(g_free_saw_freed.load(std::memory_order_relaxed),
+        "free state is recorded before entering original free");
+  CHECK(trt_jvm_diag_format_allocation(tracked, state, sizeof(state)) == 1 &&
+            strstr(state, "state=FREED"),
+        "freed allocation retains free attribution");
+
+  void* rollback = malloc_fn(16);
+  char before[1024];
+  char after[1024];
+  trt_jvm_diag_format_allocation(rollback, before, sizeof(before));
+  g_fail_realloc.store(true, std::memory_order_relaxed);
+  CHECK(realloc_fn(rollback, 16) == nullptr,
+        "failed original realloc returns null");
+  trt_jvm_diag_format_allocation(rollback, after, sizeof(after));
+  CHECK(strcmp(before, after) == 0,
+        "failed realloc restores the complete allocation record");
+  g_fail_realloc.store(false, std::memory_order_relaxed);
+
+  void* zero = malloc_fn(16);
+  CHECK(realloc_fn(zero, 0) == nullptr,
+        "zero-size realloc returns null after the original free");
+  CHECK(trt_jvm_diag_format_allocation(zero, state, sizeof(state)) == 1 &&
+            strstr(state, "state=FREED"),
+        "zero-size realloc records a free instead of rolling back");
+
+  void* old = malloc_fn(16);
+  g_realloc_saw_reallocating.store(false, std::memory_order_relaxed);
+  void* moved = realloc_fn(old, 16);
+  CHECK(moved != nullptr && moved != old,
+        "moving realloc returns the original replacement");
+  CHECK(g_realloc_saw_reallocating.load(std::memory_order_relaxed),
+        "original realloc observes the transitional diagnostic state");
+  CHECK(trt_jvm_diag_format_allocation(old, state, sizeof(state)) == 1 &&
+            strstr(state, "state=FREED"),
+        "moving realloc records the old address as freed");
+  CHECK(trt_jvm_diag_format_allocation(moved, state, sizeof(state)) == 1 &&
+            strstr(state, "state=allocated"),
+        "moving realloc tracks the replacement address");
+
+  g_same_realloc.store(true, std::memory_order_relaxed);
+  void* same = malloc_fn(16);
+  CHECK(realloc_fn(same, 32) == same,
+        "same-address realloc returns the original pointer");
+  CHECK(trt_jvm_diag_format_allocation(same, state, sizeof(state)) == 0,
+        "same-address realloc outside 16 bytes stops tracking");
+  g_same_realloc.store(false, std::memory_order_relaxed);
+
+  free_fn(moved);
+  void* reused = malloc_fn(16);
+  CHECK(reused == moved,
+        "fake CRT reuses the most recently freed address");
+  CHECK(trt_jvm_diag_format_allocation(reused, state, sizeof(state)) == 1 &&
+            strstr(state, "state=allocated") && strstr(state, "free_seq="),
+        "pointer reuse starts a new allocated generation");
+
+  trt_image concurrent_image = make_image();
+  Bindings concurrent = bind_crt(&concurrent_image);
+  MallocFn concurrent_malloc = (MallocFn)concurrent.malloc_fn;
+  FreeFn concurrent_free = (FreeFn)concurrent.free_fn;
+  std::vector<std::thread> threads;
+  for (unsigned thread = 0; thread < 4; ++thread) {
+    threads.emplace_back([concurrent_malloc, concurrent_free]() {
+      std::vector<void*> allocations;
+      for (unsigned i = 0; i < 32; ++i) {
+        void* ptr = concurrent_malloc(16);
+        if (ptr) allocations.push_back(ptr);
+      }
+      for (void* ptr : allocations) concurrent_free(ptr);
+    });
+  }
+  for (std::thread& thread : threads) thread.join();
+  CHECK(trt_jvm_diag_overflow_count() == 0,
+        "concurrent tracking stays within the fixed table");
+  CHECK(g_malloc_calls.load(std::memory_order_relaxed) >= 128 &&
+            g_free_calls.load(std::memory_order_relaxed) >= 128,
+        "concurrent wrappers preserve every original call");
+
+  trt_image next_image = make_image();
+  bind_crt(&next_image);
+  CHECK(trt_jvm_diag_format_allocation(reused, state, sizeof(state)) == 0,
+        "a new JVM image resets stale allocation history");
+}
+
+void test_bucket_dump() {
+  trt_images_reset();
+  trt_jvm_diag_reset();
+  const size_t image_size = 0xf2c000;
+  u8* base = (u8*)mmap(nullptr, image_size, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  CHECK(base != MAP_FAILED, "synthetic JVM image mapping succeeds");
+  if (base == MAP_FAILED) return;
+  memset(base, 0, image_size);
+  trt_image image = make_image(base);
+  trt_images_register_main(&image, "jvm.dll");
+  const u8 instruction[4] = {0x48, 0x8b, 0x4b, 0x08};
+  memcpy(base + 0x80c4a0, instruction, sizeof(instruction));
+
+  alignas(16) u8 table[0x20] = {};
+  alignas(16) u8 lookup[0x20] = {};
+  alignas(16) u8 table_data[0x20] = {};
+  alignas(16) u8 buckets[0x40] = {};
+  struct Nodes {
+    alignas(16) u8 before[16];
+    alignas(16) u8 first[16];
+    alignas(16) u8 previous[16];
+    alignas(16) u8 after[32];
+  } nodes = {};
+  put64(table + 0x10, (u64)(uintptr_t)table_data);
+  put64(table_data + 0x18, 7);
+  put64(table_data, (u64)(uintptr_t)buckets);
+  put64(lookup + 8, 3);
+  put64(buckets + 3 * 8, (u64)(uintptr_t)nodes.first);
+  put64(nodes.first, (u64)(uintptr_t)nodes.previous);
+  put64(nodes.first + 8, 0x1111);
+  put64(nodes.previous, 9);
+  put64(nodes.previous + 8, 0x2222);
+
+  const u64 pc = (u64)(uintptr_t)(base + 0x80c4a0);
+  g_captured_log.clear();
+  CHECK(trt_jvm_diag_dump_fault(pc + 1, 9, 0x2222,
+                                (u64)(uintptr_t)lookup,
+                                (u64)(uintptr_t)table, capture_log) == 0 &&
+            g_captured_log.empty(),
+        "non-matching fault RVA does not walk memory");
+  CHECK(trt_jvm_diag_dump_fault(pc, 9, 0x2222,
+                                (u64)(uintptr_t)lookup,
+                                (u64)(uintptr_t)table, capture_log) == 1,
+        "matching JVM fault triggers the bucket walk");
+  CHECK(g_captured_log.find("node[0]") != std::string::npos &&
+            g_captured_log.find("node[1]") != std::string::npos,
+        "bucket walk records both nodes");
+  CHECK(g_captured_log.find("previous_node=") != std::string::npos &&
+            g_captured_log.find("next=9") != std::string::npos &&
+            g_captured_log.find("value=2222") != std::string::npos,
+        "bucket walk identifies the corrupted previous node");
+  CHECK(g_captured_log.find("q0=0000000000000009") != std::string::npos,
+        "previous-node dump includes the corrupt next pointer");
+
+  trt_images_reset();
+  trt_jvm_diag_reset();
+  munmap(base, image_size);
+}
+
+}
+
+int main() {
+  setvbuf(stdout, nullptr, _IONBF, 0);
+  test_tracker();
+  test_bucket_dump();
+  if (failures) {
+    printf("RESULT: FAIL %d\n", failures);
+    return 1;
+  }
+  printf("RESULT: ALL PASS\n");
+  return 0;
+}
