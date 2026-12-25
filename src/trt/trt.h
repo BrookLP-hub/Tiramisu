@@ -106,7 +106,8 @@ void* trt_jvm_diag_override(const trt_image* img, const char* module,
 void trt_jvm_diag_reset(void);
 int trt_jvm_diag_format_allocation(const void* ptr, char* out, size_t cap);
 u64 trt_jvm_diag_overflow_count(void);
-int trt_jvm_diag_dump_fault(u64 pc, u64 rbx, u64 rcx, u64 r14, u64 r15,
+int trt_jvm_diag_dump_fault(u64 pc, u64 rax, u64 rbx, u64 rcx, u64 rdx,
+                            u64 rbp, u64 r14, u64 r15,
                             void (*log)(const char* line));
 #ifdef __cplusplus
 }

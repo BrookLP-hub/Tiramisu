@@ -103,7 +103,8 @@ constexpr unsigned kDiagHashBits = 17;
 constexpr u64 kDiagJvmPreferredBase = 0x180000000ull;
 constexpr u64 kDiagJvmSize = 0xf2c000ull;
 constexpr u64 kDiagJvmEntry = 0xa7f800ull;
-constexpr u64 kDiagFaultRva = 0x80c4a0ull;
+constexpr u64 kDiagRmtFaultRva = 0x80c4a0ull;
+constexpr u64 kDiagDictionaryFaultRva = 0x37e0e1ull;
 
 enum DiagAllocState {
   DIAG_ALLOC_EMPTY = 0,
@@ -458,36 +459,52 @@ extern "C" u64 trt_jvm_diag_overflow_count(void) {
   return g_diag_overflow.load(std::memory_order_relaxed);
 }
 
-extern "C" int trt_jvm_diag_dump_fault(u64 pc, u64 rbx, u64 rcx, u64 r14,
-                                        u64 r15, void (*log)(const char*)) {
+extern "C" int trt_jvm_diag_dump_fault(u64 pc, u64 rax, u64 rbx, u64 rcx,
+                                        u64 rdx, u64 rbp, u64 r14, u64 r15,
+                                        void (*log)(const char*)) {
   auto emit = [log](const char* line) {
     if (log) log(line); else trt_core_log(line);
   };
   trt_image* target = nullptr;
+  bool rmt_fault = false;
+  bool dictionary_fault = false;
   const int image_count = trt_images_count();
   for (int i = 0; i < image_count; ++i) {
     trt_image* image = trt_images_nth(i);
     if (!diag_jvm_signature(image) || !image->base) continue;
     const u64 base = (u64)(uintptr_t)image->base;
-    if (pc >= base && pc < base + image->size_of_image &&
-        pc - base == kDiagFaultRva) {
+    if (pc < base || pc >= base + image->size_of_image) continue;
+    const u64 rva = pc - base;
+    rmt_fault = rva == kDiagRmtFaultRva && rbx == 9;
+    dictionary_fault = rva == kDiagDictionaryFaultRva && rax == 9;
+    if (rmt_fault || dictionary_fault) {
       target = image;
       break;
     }
   }
-  if (!target || rbx != 9) return 0;
+  if (!target) return 0;
   u64 instruction = 0;
+  const u64 expected_instruction = rmt_fault ? 0x084b8b48ull : 0x08488b48ull;
   if (!diag_read_u64(pc, &instruction) ||
-      (instruction & 0xffffffffull) != 0x084b8b48ull)
+      (instruction & 0xffffffffull) != expected_instruction)
     return 0;
 
   char line[1024];
-  snprintf(line, sizeof(line),
-           "jvm-diag: RMT fault pc=%llx rbx=%llx rcx=%llx lookup=%llx table=%llx overflow=%llu",
-           (unsigned long long)pc, (unsigned long long)rbx,
-           (unsigned long long)rcx, (unsigned long long)r14,
-           (unsigned long long)r15,
-           (unsigned long long)trt_jvm_diag_overflow_count());
+  if (rmt_fault) {
+    snprintf(line, sizeof(line),
+             "jvm-diag: RMT fault pc=%llx rbx=%llx rcx=%llx lookup=%llx table=%llx overflow=%llu",
+             (unsigned long long)pc, (unsigned long long)rbx,
+             (unsigned long long)rcx, (unsigned long long)r14,
+             (unsigned long long)r15,
+             (unsigned long long)trt_jvm_diag_overflow_count());
+  } else {
+    snprintf(line, sizeof(line),
+             "jvm-diag: Dictionary fault pc=%llx rax=%llx rbx=%llx rcx=%llx bucket=%llx table=%llx overflow=%llu",
+             (unsigned long long)pc, (unsigned long long)rax,
+             (unsigned long long)rbx, (unsigned long long)rcx,
+             (unsigned long long)rdx, (unsigned long long)rbp,
+             (unsigned long long)trt_jvm_diag_overflow_count());
+  }
   emit(line);
 
   auto read_step = [&](u64 address, u64* value, const char* what) {
@@ -499,20 +516,31 @@ extern "C" int trt_jvm_diag_dump_fault(u64 pc, u64 rbx, u64 rcx, u64 r14,
   };
 
   u64 hash = 0, table_data = 0, mask = 0, buckets = 0, first = 0;
-  if (!read_step(r14 + 8, &hash, "hash") ||
-      !read_step(r15 + 0x10, &table_data, "table_data") ||
-      !read_step(table_data + 0x18, &mask, "mask") ||
-      !read_step(table_data, &buckets, "buckets") ||
-      !read_step(buckets + (hash & mask) * 8, &first, "bucket"))
-    return 1;
-  if ((first & 2) != 0) {
-    if (!read_step(r15 + 0x18, &table_data, "redirect_table_data") ||
-        !read_step(table_data + 0x18, &mask, "redirect_mask") ||
-        !read_step(table_data, &buckets, "redirect_buckets") ||
-        !read_step(buckets + (hash & mask) * 8, &first, "redirect_bucket"))
+  u64 bucket_address = rdx;
+  if (rmt_fault) {
+    if (!read_step(r14 + 8, &hash, "hash") ||
+        !read_step(r15 + 0x10, &table_data, "table_data") ||
+        !read_step(table_data + 0x18, &mask, "mask") ||
+        !read_step(table_data, &buckets, "buckets"))
       return 1;
+    bucket_address = buckets + (hash & mask) * 8;
+    if (!read_step(bucket_address, &first, "bucket")) return 1;
+    if ((first & 2) != 0) {
+      if (!read_step(r15 + 0x18, &table_data, "redirect_table_data") ||
+          !read_step(table_data + 0x18, &mask, "redirect_mask") ||
+          !read_step(table_data, &buckets, "redirect_buckets"))
+        return 1;
+      bucket_address = buckets + (hash & mask) * 8;
+      if (!read_step(bucket_address, &first, "redirect_bucket")) return 1;
+    }
+  } else if (!read_step(bucket_address, &first, "dictionary_bucket")) {
+    return 1;
   }
+  snprintf(line, sizeof(line), "jvm-diag: bucket addr=%llx first=%llx",
+           (unsigned long long)bucket_address, (unsigned long long)first);
+  emit(line);
 
+  const u64 bad_next = rmt_fault ? rbx : rax;
   u64 node = first & ~3ull;
   for (unsigned index = 0; index < 64 && node; ++index) {
     u64 next = 0, value = 0;
@@ -527,9 +555,9 @@ extern "C" int trt_jvm_diag_dump_fault(u64 pc, u64 rbx, u64 rcx, u64 r14,
              (unsigned long long)node, (unsigned long long)next,
              (unsigned long long)value, allocation);
     emit(line);
-    if (next == rbx && value == rcx) {
-      snprintf(line, sizeof(line), "jvm-diag: previous_node=%llx",
-               (unsigned long long)node);
+    if (next == bad_next) {
+      snprintf(line, sizeof(line), "jvm-diag: previous_node=%llx value_match=%d",
+               (unsigned long long)node, value == rcx ? 1 : 0);
       emit(line);
       const u64 dump_base = node >= 16 ? node - 16 : node;
       for (unsigned part = 0; part < 4; ++part) {

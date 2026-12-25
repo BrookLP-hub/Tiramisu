@@ -316,12 +316,12 @@ void test_bucket_dump() {
 
   const u64 pc = (u64)(uintptr_t)(base + 0x80c4a0);
   g_captured_log.clear();
-  CHECK(trt_jvm_diag_dump_fault(pc + 1, 9, 0x2222,
+  CHECK(trt_jvm_diag_dump_fault(pc + 1, 0, 9, 0x2222, 0, 0,
                                 (u64)(uintptr_t)lookup,
                                 (u64)(uintptr_t)table, capture_log) == 0 &&
             g_captured_log.empty(),
         "non-matching fault RVA does not walk memory");
-  CHECK(trt_jvm_diag_dump_fault(pc, 9, 0x2222,
+  CHECK(trt_jvm_diag_dump_fault(pc, 0, 9, 0x2222, 0, 0,
                                 (u64)(uintptr_t)lookup,
                                 (u64)(uintptr_t)table, capture_log) == 1,
         "matching JVM fault triggers the bucket walk");
@@ -334,6 +334,45 @@ void test_bucket_dump() {
         "bucket walk identifies the corrupted previous node");
   CHECK(g_captured_log.find("q0=0000000000000009") != std::string::npos,
         "previous-node dump includes the corrupt next pointer");
+
+  const u8 dictionary_instruction[4] = {0x48, 0x8b, 0x48, 0x08};
+  memcpy(base + 0x37e0e1, dictionary_instruction, sizeof(dictionary_instruction));
+  alignas(16) u8 dictionary_bucket[8] = {};
+  struct DictionaryNodes {
+    alignas(16) u8 before[16];
+    alignas(16) u8 first[16];
+    alignas(16) u8 previous[16];
+    alignas(16) u8 after[32];
+  } dictionary_nodes = {};
+  put64(dictionary_bucket, (u64)(uintptr_t)dictionary_nodes.first);
+  put64(dictionary_nodes.first, (u64)(uintptr_t)dictionary_nodes.previous);
+  put64(dictionary_nodes.first + 8, 0x1111);
+  put64(dictionary_nodes.previous, 9);
+  put64(dictionary_nodes.previous + 8, 0x3333);
+
+  const u64 dictionary_pc = (u64)(uintptr_t)(base + 0x37e0e1);
+  g_captured_log.clear();
+  CHECK(trt_jvm_diag_dump_fault(dictionary_pc, 8, 0x4444, 0x3333,
+                                (u64)(uintptr_t)dictionary_bucket,
+                                (u64)(uintptr_t)table, 0, 0, capture_log) == 0 &&
+            g_captured_log.empty(),
+        "Dictionary fault requires the observed corrupt RAX value");
+  CHECK(trt_jvm_diag_dump_fault(dictionary_pc, 9, 0x4444, 0x3333,
+                                (u64)(uintptr_t)dictionary_bucket,
+                                (u64)(uintptr_t)table, 0, 0, capture_log) == 1,
+        "Dictionary fault walks the bucket supplied in RDX");
+  CHECK(g_captured_log.find("Dictionary fault") != std::string::npos &&
+            g_captured_log.find("bucket addr=") != std::string::npos &&
+            g_captured_log.find("node[0]") != std::string::npos &&
+            g_captured_log.find("node[1]") != std::string::npos,
+        "Dictionary diagnostic records the bucket and both nodes");
+  CHECK(g_captured_log.find("previous_node=") != std::string::npos &&
+            g_captured_log.find("value_match=1") != std::string::npos &&
+            g_captured_log.find("next=9") != std::string::npos &&
+            g_captured_log.find("value=3333") != std::string::npos,
+        "Dictionary diagnostic identifies the corrupted previous node");
+  CHECK(g_captured_log.find("q0=0000000000000009") != std::string::npos,
+        "Dictionary previous-node dump includes the corrupt next pointer");
 
   trt_images_reset();
   trt_jvm_diag_reset();
