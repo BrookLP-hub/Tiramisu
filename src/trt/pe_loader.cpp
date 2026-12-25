@@ -126,21 +126,46 @@ extern "C" unsigned long trt_tls_registry_owner(void** arr) {
 }
 
 struct ThreadTlsState {
+  struct OwnedBlock {
+    u32 index;
+    void* address;
+  };
   size_t revoked_templates_seen = 0;
   alignas(16) u8 teb[0x2000]{};
   void** slots = nullptr;
   size_t cap = 0;
   std::vector<void**> retired_arrays;
+  std::vector<OwnedBlock> owned_blocks;
   u32 epoch = 0;
   bool teb_inited = false;
   ~ThreadTlsState() {
     if (slots) {
+      static std::atomic<unsigned> foreign_logged{0};
       for (size_t i = k_guest_tls_first_index; i < cap; ++i) {
-        free(slots[i]);
+        if (!slots[i]) continue;
+        bool owned = false;
+        for (const OwnedBlock& block : owned_blocks) {
+          if (block.index == i && block.address == slots[i]) {
+            owned = true;
+            break;
+          }
+        }
+        if (!owned) {
+          const unsigned logged = foreign_logged.fetch_add(1, std::memory_order_relaxed);
+          if (logged < 16) {
+            char line[176];
+            snprintf(line, sizeof(line),
+                     "TLS cleanup: foreign slot index=%llu value=%p left allocated (FIX 99)",
+                     (unsigned long long)i, slots[i]);
+            trt_core_log(line);
+          }
+        }
       }
       free(slots);
       slots = nullptr;
     }
+    for (const OwnedBlock& block : owned_blocks) free(block.address);
+    owned_blocks.clear();
     for (void** old : retired_arrays) free(old);
     void** exp = *(void***)(teb + 0x1780);
     if (exp) free(exp);
@@ -467,10 +492,18 @@ static void sync_thread_tls_state() {
   for (; ts.revoked_templates_seen < g_revoked_tls_templates.size();
        ++ts.revoked_templates_seen) {
     const u32 index = g_revoked_tls_templates[ts.revoked_templates_seen];
-    if (index < ts.cap) {
-      free(ts.slots[index]);
-      ts.slots[index] = nullptr;
+    void* const slot_value = index < ts.cap ? ts.slots[index] : nullptr;
+    bool clear_slot = false;
+    for (auto it = ts.owned_blocks.begin(); it != ts.owned_blocks.end();) {
+      if (it->index != index) {
+        ++it;
+        continue;
+      }
+      if (slot_value == it->address) clear_slot = true;
+      free(it->address);
+      it = ts.owned_blocks.erase(it);
     }
+    if (clear_slot) ts.slots[index] = nullptr;
   }
 
   for (const tls_template& tpl : g_tls_templates) {
@@ -483,6 +516,7 @@ static void sync_thread_tls_state() {
         memset(block + tpl.raw.size(), 0, alloc_sz - tpl.raw.size());
       }
       ts.slots[tpl.index] = block;
+      ts.owned_blocks.push_back({tpl.index, block});
     }
   }
 

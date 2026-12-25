@@ -16,7 +16,7 @@
 | **C** | Loads PE + DllMains, fails before window |
 | **X** | Permanent exclusion (anti-cheat, Denuvo, W^X-denied JIT, OOM) |
 
-## Offline runtime notes (2026-12-23)
+## Offline runtime notes (2026-12-23–25)
 
 - The active offline gate passes after the baseline repair. Linux hosts where `process_vm_readv` is unavailable now use a shared `/proc/self/maps` readability check for unwind, pointer, security-descriptor, and menu probes; the Xbox `VirtualQuery` path is unchanged.
 - The PE32 ABI table includes the reported `dbghelp`/`dbgcore` entries and the conformance baseline is at zero gaps. This is offline ABI evidence, not a new game-tier claim.
@@ -25,6 +25,7 @@
 - CRT `_mkdir`/`_wmkdir` now preserve existing Z: read-view directories instead of replacing them with an empty write shadow: they return `EEXIST`, clear stale marks, and keep base enumeration visible. This is offline VFS evidence for the Severed Chains mod-directory investigation targeting Series S Dev Mode UWP/MSIX, not a hardware compatibility claim.
 - Z: directory opens now honour the real write-shadow existence in the deleted/whiteout check, and directory listings no longer offer D-marked shadow leftovers. Before, the parent listing offered a subdirectory under a guest-created (opaque-marked) parent while its open answered `ERROR_PATH_NOT_FOUND` — the measured `NoSuchFileException` that killed the Severed Chains unpacker at `files\SECT\DRGN0.BIN\2554\0`. Offline VFS evidence, not a hardware compatibility claim.
 - Severed Chains diagnostic build `0.2.54.63` adds bounded `sc-file-trace`/`sc-find-next` logging for `FindFirstFileW/ExW`, `FindNextFileW`, and `GetFileAttributesExW` on SC paths. It records the guest path, first/next entry, result, last error, Z: relative path, phase, and opaque-read-only flag without changing enumeration or whiteout decisions. The current console blocker is an initial file tree with zero files; this build is evidence collection, not a compatibility fix or hardware claim.
+- Build `0.2.54.64` (Fix 99) stops TLS teardown and template revocation from calling `free()` on non-owned dynamic `TlsSetValue` values. Only loader-allocated TLS blocks are released; foreign slot values are preserved and bounded diagnostics name them. The new `test_wave1` teardown regression aborted before the fix with `free(): invalid pointer` (rc=134) and passes afterward; the complete offline gate reports `gate_rc=0`, 85 passing summaries, and ABI `gaps=0`. This repairs a demonstrated invalid-free path related to the .63 Xbox heap-corruption investigation, but Xbox confirmation is still pending and no game-tier change is claimed.
 
 ## Verified games
 
