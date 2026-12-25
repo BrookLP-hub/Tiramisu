@@ -235,7 +235,7 @@ rm -f "$out/guestdll.lib"
   /NODEFAULTLIB /ENTRY:libload_boot /SUBSYSTEM:WINDOWS /MACHINE:X64 \
   /DYNAMICBASE /BASE:0x1A00000 /OUT:"$out/guest_libload.exe"
 clang++ -std=c++20 -O2 -Wall -no-pie \
-  tests/test_libload.cpp "$out/libtrt.a" \
+  tests/test_libload.cpp "$out/libtrt.a" -lpthread \
   -o "$out/test_libload"
 "$out/test_libload" "$out/guest_libload.exe" "$out"
 split_dir="$out/test_libload_split"

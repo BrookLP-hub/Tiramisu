@@ -100,7 +100,7 @@ struct dll_load_graph {
   std::vector<size_t> load_order;
   bool failed_cycle = false;
 };
-std::timed_mutex g_dll_load_mu;  // FIX 75: timed for deadlock telemetry
+std::recursive_timed_mutex g_dll_load_mu;  // FIX 75: timed for deadlock telemetry
 thread_local dll_load_graph* g_load_graph = nullptr;
 // Load-only mode (corpus dry-run): map + bind + seal guest DLLs but do NOT
 // run their TLS callbacks or DllMain — the corpus test proves the load
@@ -1118,15 +1118,13 @@ trt_image* trt_load_pe(const char* host_path, const char* guest_name, int run_en
   const char* name = base_name(guest_name ? guest_name : host_path);
   if (g_load_graph) return stage_dll(*g_load_graph, host_path, name, run_entry != 0);
 
-  // Mapping transactions publish only complete graphs. Initializers run
-  // after releasing the mapping lock, so guest code can load more DLLs.
   // .285 FIX 75: TIMED ACQUISITION am Ladepfad-Kernpunkt. Die .37/.39-
   // Runden frierten den Boot MITTLERWEILE im msvcp-Import-Bind ein
   // (kein TLS-grow, keine g_teb_mu-Blockade, 'PARKED none') => Verdacht
   // fiel auf DIESE Load-Transaktionssperre: haelt ein anderer Thread
   // g_dll_load_mu (oder eine Inversions-Partner-Sperre) fuer immer,
   // steht der Loader hier still. Blockiert wird es JETZT benannt.
-  std::unique_lock<std::timed_mutex> lock(g_dll_load_mu, std::defer_lock);
+  std::unique_lock<std::recursive_timed_mutex> lock(g_dll_load_mu, std::defer_lock);
   for (int slow = 0; !lock.try_lock_for(std::chrono::milliseconds(250)); ) {
     if (++slow == 4) {
       static std::atomic<unsigned> s_load_waits{0};
@@ -1183,7 +1181,6 @@ trt_image* trt_load_pe(const char* host_path, const char* guest_name, int run_en
       entry.is_dll = true;
     }
   }
-  lock.unlock();
   for (const size_t index : graph.load_order) {
     auto& pending = graph.dlls[index];
     LoadDirGuard dir_guard(pending.path.c_str());
@@ -1210,6 +1207,20 @@ int trt_images_disable_thread_calls(void* handle) {
 void trt_images_notify_thread(int reason) {
   if (!g_run_image_code) return;
   if (reason != 2 && reason != 3) return;
+  std::unique_lock<std::recursive_timed_mutex> load_lock(g_dll_load_mu,
+                                                          std::defer_lock);
+  for (int slow = 0; !load_lock.try_lock_for(std::chrono::milliseconds(250)); ) {
+    if (++slow == 4) {
+      static std::atomic<unsigned> s_notify_waits{0};
+      if (s_notify_waits.fetch_add(1) < 8) {
+        char wm[192];
+        snprintf(wm, sizeof(wm),
+                 "DLL notify: g_dll_load_mu blocked >1s tid=%lu reason=%d (FIX 100)",
+                 (unsigned long)trt_GetCurrentThreadId(), reason);
+        trt_core_log(wm);
+      }
+    }
+  }
   struct notify_entry {
     trt_image* img;
     void* handle;
