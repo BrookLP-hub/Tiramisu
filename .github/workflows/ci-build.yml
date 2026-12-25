@@ -4,7 +4,7 @@ name: CI MSIX Build (agent baseline)
 
 on:
   push:
-    branches: [agent/ci-baseline, master]
+    branches: [agent/ci-baseline, master, vibe/sc-whiteout-recovery-dd727e]
   workflow_dispatch:
 
 permissions:
