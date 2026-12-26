@@ -36,6 +36,8 @@ void TRT_STDCALL trt_PostQuitMessage(i32);
 int TRT_STDCALL trt_PeekMessageW(void*, void*, u32, u32, u32);
 i64 TRT_STDCALL trt_DispatchMessageW(const void*);
 int TRT_STDCALL trt_TranslateMessage(const void*);
+i64 TRT_STDCALL trt_CallWindowProcW(void*, void*, u32, u64, i64);
+i64 TRT_STDCALL trt_DefWindowProcW(void*, u32, u64, i64);
 int TRT_STDCALL trt_InvalidateRect(u64, const void*, int);
 int TRT_STDCALL trt_RedrawWindow(void*, const void*, void*, u32);
 void* TRT_STDCALL trt_BeginPaint(void*, void*);
@@ -100,6 +102,13 @@ i64 g_erase_lparam = -1;
 bool g_erase_seen = false;
 int g_char_count = 0;
 u64 g_char_wparam = 0;
+
+i64 TRT_STDCALL sdl_dummy_window_proc(u64 window, u32 message, u64 other,
+                                      i64 reserved) {
+  return trt_CallWindowProcW(reinterpret_cast<void*>(&trt_DefWindowProcW),
+                             reinterpret_cast<void*>(window), message, other,
+                             reserved);
+}
 
 i64 TRT_STDCALL record_window_proc(u64 window, u32 message, u64 other,
                                    i64 reserved) {
@@ -421,6 +430,38 @@ int main() {
     CHECK(trt_PeekMessageW(&q, nullptr, 0, 0, kPmRemove) != 0 &&
               q.message == 0x0012u && q.wParam == 7u,
           "H2 WM_QUIT is delivered before synthesised WM_PAINT");
+  }
+
+  {
+    wndclassexw dummy_cls{};
+    dummy_cls.size = sizeof(dummy_cls);
+    dummy_cls.name = reinterpret_cast<const u16*>(u"SdlDummyTest");
+    dummy_cls.proc = reinterpret_cast<void*>(&sdl_dummy_window_proc);
+    CHECK(trt_RegisterClassExW(&dummy_cls) != 0,
+          "H9 registered the SDL dummy-window class");
+    void* dummy = trt_CreateWindowExW(
+        0, dummy_cls.name, dummy_cls.name, 0x88000000u, 0, 0, 10, 10,
+        nullptr, nullptr, nullptr, nullptr);
+    rect rc{0, 0, 0, 0};
+    CHECK(dummy != nullptr && trt_GetClientRect(dummy, &rc) != 0 &&
+              rc.right == 10 && rc.bottom == 10,
+          "H9 created SDL's 10x10 WS_POPUP|WS_DISABLED dummy window");
+    if (dummy) {
+      int iterations = 0;
+      int paints = 0;
+      for (; iterations < 64; ++iterations) {
+        guest_msg m{};
+        if (!trt_PeekMessageW(&m, dummy, 0, 0, kPmRemove)) break;
+        if (m.message == kWmPaint) ++paints;
+        trt_TranslateMessage(&m);
+        trt_DispatchMessageW(&m);
+      }
+      rect owed{0, 0, 0, 0};
+      CHECK(iterations < 64 && paints > 0,
+            "H9 SDL dummy-window pump terminates after dispatching WM_PAINT");
+      CHECK(trt_GetUpdateRect(dummy, &owed, 0) == 0,
+            "H9 DefWindowProcW validates the dummy window's owed paint region");
+    }
   }
 
   // Predefined classes need no registration (the guest-engine STATIC case).
