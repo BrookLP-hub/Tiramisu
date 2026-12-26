@@ -24,6 +24,7 @@ u32 g_banner_len(void) { return g_banner ? 11u : 0u; }
 u32 GSTD dll_main(void* hinst, u32 reason, void* reserved) {
   (void)hinst; (void)reserved;
   if (reason == 1) TiramisuHostLogU32(0xD10, 0x1111);
+  if (reason == 3) TiramisuHostLogU32(0xD13, 0x3333);
   return 1;  // TRUE: load succeeds
 }
 

@@ -2489,6 +2489,52 @@ void trace_jdk_file(const char* api, const u16* name, const char* verdict) {
   err_ref_for_current_thread() = saved_error;
 }
 
+std::atomic<unsigned> g_sc_file_trace{0};
+
+bool sc_file_path(const char* path) {
+  char lower[512];
+  snprintf(lower, sizeof(lower), "%s", path ? path : "");
+  for (char* q = lower; *q; ++q) {
+    if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
+  }
+  return strstr(lower, "files") || strstr(lower, "sect") ||
+         strstr(lower, "isos") || strstr(lower, "mods");
+}
+
+void trace_sc_file(const char* api, const u16* name, const char* verdict) {
+  if (!name) return;
+  const u32 saved_error = err_ref_for_current_thread();
+  char path[512];
+  if (trt_utf16_to_utf8(name, path, sizeof(path)) != 0 || !sc_file_path(path)) {
+    err_ref_for_current_thread() = saved_error;
+    return;
+  }
+  const unsigned n = g_sc_file_trace.fetch_add(1, std::memory_order_relaxed);
+  if (n >= 512) {
+    err_ref_for_current_thread() = saved_error;
+    return;
+  }
+  char line[900];
+  snprintf(line, sizeof(line), "kernel32: sc-file-trace %s path='%.500s' %s (FIX 98)",
+           api, path, verdict);
+  trt_core_log(line);
+  err_ref_for_current_thread() = saved_error;
+}
+
+void trace_sc_find_first(const char* api, const u16* name, void* result, void* info) {
+  const u32 saved_error = err_ref_for_current_thread();
+  char entry[260] = "";
+  if (info && result != (void*)(uintptr_t)-1) {
+    trt_utf16_to_utf8((const u16*)((u8*)info + 44), entry, sizeof(entry));
+  }
+  char verdict[512];
+  snprintf(verdict, sizeof(verdict), "ret=%p gle=%u entry='%s'", result,
+           (unsigned)saved_error, entry);
+  trace_jdk_file(api, name, verdict);
+  trace_sc_file(api, name, verdict);
+  err_ref_for_current_thread() = saved_error;
+}
+
 } // namespace
 
 void trt_bridge_set_exe_path(const char* zpath) {
@@ -10771,11 +10817,9 @@ void* TRT_STDCALL trt_FindFirstFileExW(const u16* name, u32 level, void* info,
                                        u32 search_op, void* extra, u32 flags) {
   (void)level; (void)search_op; (void)extra; (void)flags;
   trace_jdk_file("FindFirstFileExW", name, "enter");
+  trace_sc_file("FindFirstFileExW", name, "enter");
   void* result = find_first_file(name, info);
-  char verdict[96];
-  snprintf(verdict, sizeof(verdict), "ret=%p gle=%u", result,
-           (unsigned)err_ref_for_current_thread());
-  trace_jdk_file("FindFirstFileExW", name, verdict);
+  trace_sc_find_first("FindFirstFileExW", name, result, info);
   return result;
 }
 
@@ -10787,24 +10831,52 @@ int TRT_STDCALL trt_FindNextFileW(void* handle, void* info) {
     return 0;
   }
   const int slot = (int)(v & 0xFFFFF);
+  auto trace_next = [&](const char* verdict) {
+    const u32 saved_error = err_ref_for_current_thread();
+    find_ctx& c = g_find_ctx[slot];
+    if (!c.is_z || (c.z_rel[0] && !sc_file_path(c.z_rel))) {
+      err_ref_for_current_thread() = saved_error;
+      return;
+    }
+    static std::atomic<unsigned> calls{0};
+    if (calls.fetch_add(1, std::memory_order_relaxed) >= 1024) {
+      err_ref_for_current_thread() = saved_error;
+      return;
+    }
+    char entry[260] = "";
+    if (info) trt_utf16_to_utf8((const u16*)((u8*)info + 44), entry, sizeof(entry));
+    char line[1100];
+    snprintf(line, sizeof(line),
+             "kernel32: sc-find-next zrel='%s' opaque=%d phase=%d entry='%s' %s gle=%u (FIX 98)",
+             c.z_rel, c.opaque_ro ? 1 : 0, c.phase, entry, verdict,
+             (unsigned)saved_error);
+    trt_core_log(line);
+    err_ref_for_current_thread() = saved_error;
+  };
   if (g_find_ctx[slot].is_iso) {
     if (!find_iso_next(slot, info)) {
       err_ref_for_current_thread() = 18;  // NO_MORE_FILES
+      trace_next("no-more");
       return 0;
     }
+    trace_next("ok");
     return 1;
   }
 #if defined(_WIN32)
   if (!find_advance_win(slot, info)) {
     err_ref_for_current_thread() = 18;  // NO_MORE_FILES
+    trace_next("no-more");
     return 0;
   }
+  trace_next("ok");
   return 1;
 #else
   if (!find_advance_posix(slot, info, nullptr, 0)) {
     err_ref_for_current_thread() = 18;  // ERROR_NO_MORE_FILES
+    trace_next("no-more");
     return 0;
   }
+  trace_next("ok");
   return 1;
 #endif
 }
@@ -10821,11 +10893,9 @@ int TRT_STDCALL trt_FindClose(void* handle) {
 
 void* TRT_STDCALL trt_FindFirstFileW(const u16* name, void* info) {
   trace_jdk_file("FindFirstFileW", name, "enter");
+  trace_sc_file("FindFirstFileW", name, "enter");
   void* result = find_first_file(name, info);
-  char verdict[96];
-  snprintf(verdict, sizeof(verdict), "ret=%p gle=%u", result,
-           (unsigned)err_ref_for_current_thread());
-  trace_jdk_file("FindFirstFileW", name, verdict);
+  trace_sc_find_first("FindFirstFileW", name, result, info);
   return result;
 }
 
@@ -11014,6 +11084,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
   if (!name || !info) return 0;
   (void)level;
   trace_jdk_file("GetFileAttributesExW", name, "enter");
+  trace_sc_file("GetFileAttributesExW", name, "enter");
   // Fix 92 (.302): Der Severed-Chains-Modloader crasht weiter mit
   // NoSuchFileException auf .\mods, OBWOHL CreateFileW (Fix 91) fuer den
   // Pfad NIE aufgerufen wird - NIO fragt die Attribute VOR dem Open an.
@@ -11059,6 +11130,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
       d[8] = (u32)(sz & 0xFFFFFFFFu);
     }
     trace_jdk_file("GetFileAttributesExW", name, "stat-ok");
+    trace_sc_file("GetFileAttributesExW", name, "stat-ok");
     fix92_line("stat-ok-dir", host, 0);
     return 1;
   }
@@ -11069,6 +11141,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
     struct trt_iso* iso = trt_vfs_image_for_guest_utf16(name, rel, sizeof(rel));
     if (!iso || trt_iso_stat(iso, rel, &is_dir, &sz) != 0) {
       err_ref_for_current_thread() = 2;  // FILE_NOT_FOUND
+      trace_sc_file("GetFileAttributesExW", name, "image-fail");
       return 0;
     }
     u32* d = (u32*)info;
@@ -11078,6 +11151,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
       d[7] = (u32)(sz >> 32);
       d[8] = (u32)(sz & 0xFFFFFFFFu);
     }
+    trace_sc_file("GetFileAttributesExW", name, "image-ok");
     return 1;
   }
   const bool local_ok =
@@ -11088,6 +11162,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
         !trt_vfs_remote_stat_utf16(name, &sz, &is_dir)) {
       err_ref_for_current_thread() = 2;  // FILE_NOT_FOUND
       trace_jdk_file("GetFileAttributesExW", name, "stat-fail");
+      trace_sc_file("GetFileAttributesExW", name, "stat-fail");
       fix92_line("stat-fail", host, errno);
       return 0;
     }
@@ -11102,6 +11177,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
     d[8] = (u32)(sz & 0xFFFFFFFFu);  // nFileSizeLow (+32)
   }
   trace_jdk_file("GetFileAttributesExW", name, "stat-ok");
+  trace_sc_file("GetFileAttributesExW", name, "stat-ok");
   return 1;
 }
 

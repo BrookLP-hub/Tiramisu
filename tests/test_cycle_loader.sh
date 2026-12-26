@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 clang_bin="/usr/lib/llvm-19/bin/clang"
+[[ -x "$clang_bin" ]] || clang_bin="$HOME/.local/bin/clang-19"
 lld_bin="$HOME/.local/bin/lld-link"
 cat > "$tmpdir/a.c" <<'C'
 __declspec(dllimport) int cycle_b(void);
