@@ -105,6 +105,7 @@ constexpr u64 kDiagJvmSize = 0xf2c000ull;
 constexpr u64 kDiagJvmEntry = 0xa7f800ull;
 constexpr u64 kDiagRmtFaultRva = 0x80c4a0ull;
 constexpr u64 kDiagDictionaryFaultRva = 0x37e0e1ull;
+constexpr size_t kDiagInflightSize = 128;
 
 enum DiagAllocState {
   DIAG_ALLOC_EMPTY = 0,
@@ -134,6 +135,21 @@ struct DiagReallocGuard {
   bool active = false;
 };
 
+struct DiagInflightEntry {
+  u64 seq;
+  u64 size;
+  u64 caller;
+  u64 frames[4];
+  u32 tid;
+  bool active;
+};
+
+struct DiagInflightGuard {
+  size_t slot;
+  u64 seq;
+  bool active;
+};
+
 using DiagMallocFn = void* (TRT_GUEST_ABI *)(size_t);
 using DiagReallocFn = void* (TRT_GUEST_ABI *)(void*, size_t);
 using DiagFreeFn = void (TRT_GUEST_ABI *)(void*);
@@ -147,6 +163,9 @@ const trt_image* g_diag_image = nullptr;
 DiagMallocFn g_diag_malloc = nullptr;
 DiagReallocFn g_diag_realloc = nullptr;
 DiagFreeFn g_diag_free = nullptr;
+DiagInflightEntry g_diag_inflight[kDiagInflightSize];
+u64 g_diag_inflight_seq = 0;
+size_t g_diag_inflight_next = 0;
 
 bool diag_ieq(const char* a, const char* b) {
   if (!a || !b) return false;
@@ -315,6 +334,38 @@ void diag_realloc_end(const void* ptr, void* result, size_t size,
   if (size == 16) diag_insert_allocated_locked(result, guard->caller, guard->tid);
 }
 
+void diag_inflight_begin(size_t size, u64 caller, u32 tid,
+                         const u64 frames[4], DiagInflightGuard* guard) {
+  memset(guard, 0, sizeof(*guard));
+  guard->slot = kDiagInflightSize;
+  std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+  for (size_t n = 0; n < kDiagInflightSize; ++n) {
+    const size_t slot = (g_diag_inflight_next + n) % kDiagInflightSize;
+    DiagInflightEntry& entry = g_diag_inflight[slot];
+    if (entry.active) continue;
+    entry.seq = ++g_diag_inflight_seq;
+    entry.size = size;
+    entry.caller = caller;
+    memcpy(entry.frames, frames, sizeof(entry.frames));
+    entry.tid = tid;
+    entry.active = true;
+    guard->slot = slot;
+    guard->seq = entry.seq;
+    guard->active = true;
+    g_diag_inflight_next = (slot + 1) % kDiagInflightSize;
+    return;
+  }
+  g_diag_overflow.fetch_add(1, std::memory_order_relaxed);
+}
+
+void diag_inflight_end(DiagInflightGuard* guard) {
+  if (!guard->active) return;
+  std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+  DiagInflightEntry& entry = g_diag_inflight[guard->slot];
+  if (entry.active && entry.seq == guard->seq) memset(&entry, 0, sizeof(entry));
+  guard->active = false;
+}
+
 void diag_format_pc(u64 pc, char* out, size_t cap) {
   const trt_image* image = g_diag_image;
   if (image && image->base && pc >= (u64)(uintptr_t)image->base &&
@@ -354,7 +405,10 @@ void diag_format_entry(const DiagAllocEntry& entry, char* out, size_t cap) {
 void diag_reset_internal() {
   std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
   memset(g_diag_allocs, 0, sizeof(g_diag_allocs));
+  memset(g_diag_inflight, 0, sizeof(g_diag_inflight));
   g_diag_seq = 0;
+  g_diag_inflight_seq = 0;
+  g_diag_inflight_next = 0;
   g_diag_overflow.store(0, std::memory_order_relaxed);
   g_diag_image = nullptr;
   g_diag_malloc = nullptr;
@@ -364,8 +418,14 @@ void diag_reset_internal() {
 
 void* TRT_GUEST_ABI diag_malloc_wrapper(size_t size) {
   const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
+  const u32 tid = trt_GetCurrentThreadId();
+  u64 frames[4];
+  diag_capture_frames(frames);
+  DiagInflightGuard guard;
+  diag_inflight_begin(size, caller, tid, frames, &guard);
   void* result = g_diag_malloc(size);
-  if (result && size == 16) diag_mark_allocated(result, caller, trt_GetCurrentThreadId());
+  diag_inflight_end(&guard);
+  if (result && size == 16) diag_mark_allocated(result, caller, tid);
   return result;
 }
 
@@ -457,6 +517,53 @@ extern "C" int trt_jvm_diag_format_allocation(const void* ptr, char* out,
 
 extern "C" u64 trt_jvm_diag_overflow_count(void) {
   return g_diag_overflow.load(std::memory_order_relaxed);
+}
+
+extern "C" int trt_jvm_diag_dump_abort(u32 tid, void (*log)(const char*)) {
+  auto emit = [log](const char* line) {
+    if (log) log(line); else trt_core_log(line);
+  };
+  DiagInflightEntry match{};
+  bool found = false;
+  std::unique_lock<std::timed_mutex> lock(g_diag_alloc_mu, std::defer_lock);
+  char line[1024];
+  if (!lock.try_lock_for(std::chrono::milliseconds(100))) {
+    snprintf(line, sizeof(line),
+             "jvm-diag: malloc-abort state=busy tid=%u overflow=%llu", tid,
+             (unsigned long long)trt_jvm_diag_overflow_count());
+    emit(line);
+    return -1;
+  }
+  for (size_t i = 0; i < kDiagInflightSize; ++i) {
+    const DiagInflightEntry& entry = g_diag_inflight[i];
+    if (entry.active && entry.tid == tid && (!found || entry.seq > match.seq)) {
+      match = entry;
+      found = true;
+    }
+  }
+  lock.unlock();
+  const u64 overflow = trt_jvm_diag_overflow_count();
+  if (!found) {
+    if (!overflow) return 0;
+    snprintf(line, sizeof(line),
+             "jvm-diag: malloc-abort state=missing tid=%u overflow=%llu", tid,
+             (unsigned long long)overflow);
+    emit(line);
+    return 0;
+  }
+  char caller[64];
+  char frames[4][64];
+  diag_format_pc(match.caller, caller, sizeof(caller));
+  for (unsigned i = 0; i < 4; ++i)
+    diag_format_pc(match.frames[i], frames[i], sizeof(frames[i]));
+  snprintf(line, sizeof(line),
+           "jvm-diag: malloc-abort state=inflight seq=%llu tid=%u size=%llu "
+           "caller=%s frames=%s,%s,%s,%s overflow=%llu",
+           (unsigned long long)match.seq, match.tid,
+           (unsigned long long)match.size, caller, frames[0], frames[1],
+           frames[2], frames[3], (unsigned long long)overflow);
+  emit(line);
+  return 1;
 }
 
 extern "C" int trt_jvm_diag_dump_fault(u64 pc, u64 rax, u64 rbx, u64 rcx,

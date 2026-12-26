@@ -1,5 +1,6 @@
 #include "../src/trt/trt.h"
 #include "../src/trt/images.h"
+#include "../src/trt/thunk.h"
 
 #include <atomic>
 #include <mutex>
@@ -31,9 +32,12 @@ std::atomic<bool> g_realloc_saw_reallocating{false};
 std::atomic<unsigned> g_malloc_calls{0};
 std::atomic<unsigned> g_free_calls{0};
 std::atomic<unsigned> g_realloc_calls{0};
+std::atomic<int> g_abort_dump_result{0};
 
 int failures = 0;
 std::string g_captured_log;
+
+void capture_log(const char* line);
 
 #define CHECK(cond, msg)                                               \
   do {                                                                 \
@@ -79,6 +83,12 @@ void* fake_allocate_locked(size_t size) {
 
 void* TRT_GUEST_ABI fake_malloc(size_t size) {
   g_malloc_calls.fetch_add(1, std::memory_order_relaxed);
+  if (size == 0x5f8) {
+    g_captured_log.clear();
+    g_abort_dump_result.store(
+        trt_jvm_diag_dump_abort(trt_GetCurrentThreadId(), capture_log),
+        std::memory_order_relaxed);
+  }
   std::lock_guard<std::mutex> lock(g_fake_mu);
   return fake_allocate_locked(size);
 }
@@ -130,6 +140,7 @@ void fake_reset() {
   g_malloc_calls.store(0, std::memory_order_relaxed);
   g_free_calls.store(0, std::memory_order_relaxed);
   g_realloc_calls.store(0, std::memory_order_relaxed);
+  g_abort_dump_result.store(0, std::memory_order_relaxed);
 }
 
 trt_image make_image(u8* base = nullptr) {
@@ -280,6 +291,37 @@ void test_tracker() {
         "a new JVM image resets stale allocation history");
 }
 
+void test_malloc_abort() {
+  trt_jvm_diag_reset();
+  fake_reset();
+  trt_image image = make_image();
+  Bindings bindings = bind_crt(&image);
+  MallocFn malloc_fn = (MallocFn)bindings.malloc_fn;
+  g_captured_log.clear();
+  void* result = malloc_fn(0x5f8);
+  CHECK(result == nullptr && g_malloc_calls.load(std::memory_order_relaxed) == 1,
+        "abort probe preserves the original null malloc result and call count");
+  CHECK(g_abort_dump_result.load(std::memory_order_relaxed) == 1,
+        "original malloc observes its in-flight diagnostic entry");
+  CHECK(g_captured_log.find("jvm-diag: malloc-abort state=inflight") !=
+            std::string::npos &&
+            g_captured_log.find("seq=1") != std::string::npos &&
+            g_captured_log.find("size=1528") != std::string::npos,
+        "abort dump records sequence and requested size");
+  char tid_field[64];
+  snprintf(tid_field, sizeof(tid_field), "tid=%u", trt_GetCurrentThreadId());
+  CHECK(g_captured_log.find(tid_field) != std::string::npos &&
+            g_captured_log.find("caller=0x") != std::string::npos &&
+            g_captured_log.find("frames=") != std::string::npos &&
+            g_captured_log.find("overflow=0") != std::string::npos,
+        "abort dump records tid caller frames and overflow");
+  g_captured_log.clear();
+  CHECK(trt_jvm_diag_dump_abort(trt_GetCurrentThreadId(), capture_log) == 0 &&
+            g_captured_log.empty(),
+        "returning from original malloc deletes the in-flight entry");
+  trt_jvm_diag_reset();
+}
+
 void test_bucket_dump() {
   trt_images_reset();
   trt_jvm_diag_reset();
@@ -384,6 +426,7 @@ void test_bucket_dump() {
 int main() {
   setvbuf(stdout, nullptr, _IONBF, 0);
   test_tracker();
+  test_malloc_abort();
   test_bucket_dump();
   if (failures) {
     printf("RESULT: FAIL %d\n", failures);
