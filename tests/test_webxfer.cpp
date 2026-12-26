@@ -13,14 +13,21 @@
 #include <cstdlib>
 #include <cstring>
 #include <netinet/in.h>
+#include <mutex>
 #include <string>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
+static std::mutex g_log_mu;
+static std::vector<std::string> g_logs;
+
 namespace longan {
-void log_line(const char*) {}
+void log_line(const char* line) {
+  std::lock_guard<std::mutex> lock(g_log_mu);
+  g_logs.emplace_back(line ? line : "");
+}
 }
 
 static int g_pass = 0;
@@ -32,6 +39,14 @@ static int g_fail = 0;
   } while (0)
 
 namespace {
+
+bool log_contains(const std::string& needle) {
+  std::lock_guard<std::mutex> lock(g_log_mu);
+  for (const std::string& line : g_logs) {
+    if (line.find(needle) != std::string::npos) return true;
+  }
+  return false;
+}
 
 std::string http_req(unsigned short port, const std::string& method,
                      const std::string& path, const std::string& body,
@@ -168,6 +183,14 @@ int main() {
     CHECK(l.find("200 OK") != std::string::npos &&
               l.find("[VK->D3D OK]") != std::string::npos,
           "GET /api/logs returns tiramisu.log tail");
+    CHECK(log_contains("webxfer: DIAG-listener-enter"),
+          "listener thread entry is logged");
+    CHECK(log_contains("webxfer: DIAG-listener-priority"),
+          "listener priority transition is logged");
+    CHECK(log_contains("webxfer: DIAG-accept-wait"),
+          "listener reaches its first accept call");
+    CHECK(log_contains("webxfer: GAP-HTTP-ACCEPT"),
+          "real HTTP client reaches listener accept");
   }
 
   // 4. Security path traversal rejections
