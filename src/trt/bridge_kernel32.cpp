@@ -3930,6 +3930,20 @@ int TRT_STDCALL trt_DisableThreadLibraryCalls(void* handle) {
 void* TRT_STDCALL trt_GetProcAddress(void* handle, const char* name) {
   const uintptr_t name_value = reinterpret_cast<uintptr_t>(name);
   const bool by_ordinal = name && name_value < 0x10000;
+  const bool opengl_probe = name && !by_ordinal &&
+      (strcmp(name, "glGetString") == 0 || strcmp(name, "glGetStringi") == 0 ||
+       strcmp(name, "glGetIntegerv") == 0 || strcmp(name, "wglCreateContext") == 0);
+  if (opengl_probe) {
+    const bool synthetic = handle && trt_images_is_synthetic(handle);
+    const char* mod = synthetic ? trt_images_synth_name(handle)
+                                : (handle ? trt_images_name(handle) : nullptr);
+    char line[512];
+    snprintf(line, sizeof(line),
+             "opengl32-gpa: handle=%p synthetic=%d mod=%s name=%s route=%d",
+             handle, synthetic ? 1 : 0, mod ? mod : "?", name,
+             mod ? (int)trt_module_catalog_route(mod) : (int)TRT_ROUTE_MISSING);
+    trt_core_log(line);
+  }
   // UCRT common_exit() resolves AppPolicyGetProcessTerminationMethod and
   // CorExitProcess right before ExitProcess(). Recording those probes in
   // gap_trace clobbers last_api with "GetProcAddress" on every guest_exit.

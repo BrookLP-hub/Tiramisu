@@ -36,6 +36,8 @@ void TRT_STDCALL trt_PostQuitMessage(i32);
 int TRT_STDCALL trt_PeekMessageW(void*, void*, u32, u32, u32);
 i64 TRT_STDCALL trt_DispatchMessageW(const void*);
 int TRT_STDCALL trt_TranslateMessage(const void*);
+void* TRT_STDCALL trt_LoadLibraryW(const u16*);
+void* TRT_STDCALL trt_GetProcAddress(void*, const char*);
 i64 TRT_STDCALL trt_CallWindowProcW(void*, void*, u32, u64, i64);
 i64 TRT_STDCALL trt_DefWindowProcW(void*, u32, u64, i64);
 int TRT_STDCALL trt_InvalidateRect(u64, const void*, int);
@@ -171,6 +173,20 @@ int main() {
   trt_bridge_register_kernel32();
   trt_bridge_register_user32();
   trt_bridge_register_gdi();
+
+  {
+    const u16 module_name[] = {'O','P','E','N','G','L','3','2','.','D','L','L',0};
+    void* module = trt_LoadLibraryW(module_name);
+    CHECK(module != nullptr, "H10 LoadLibraryW resolves OPENGL32.DLL");
+    CHECK(module && trt_GetProcAddress(module, "glGetString") != nullptr,
+          "H10 GetProcAddress resolves glGetString");
+    CHECK(module && trt_GetProcAddress(module, "glGetStringi") != nullptr,
+          "H10 GetProcAddress resolves glGetStringi");
+    CHECK(module && trt_GetProcAddress(module, "glGetIntegerv") != nullptr,
+          "H10 GetProcAddress resolves glGetIntegerv");
+    CHECK(module && trt_GetProcAddress(module, "wglCreateContext") != nullptr,
+          "H10 GetProcAddress resolves wglCreateContext");
+  }
 
   // ---- H4: wsprintf formats for real -----------------------------------
   {
