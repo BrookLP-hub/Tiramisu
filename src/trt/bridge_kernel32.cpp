@@ -2489,6 +2489,52 @@ void trace_jdk_file(const char* api, const u16* name, const char* verdict) {
   err_ref_for_current_thread() = saved_error;
 }
 
+std::atomic<unsigned> g_sc_file_trace{0};
+
+bool sc_file_path(const char* path) {
+  char lower[512];
+  snprintf(lower, sizeof(lower), "%s", path ? path : "");
+  for (char* q = lower; *q; ++q) {
+    if (*q >= 'A' && *q <= 'Z') *q = (char)(*q - 'A' + 'a');
+  }
+  return strstr(lower, "files") || strstr(lower, "sect") ||
+         strstr(lower, "isos") || strstr(lower, "mods");
+}
+
+void trace_sc_file(const char* api, const u16* name, const char* verdict) {
+  if (!name) return;
+  const u32 saved_error = err_ref_for_current_thread();
+  char path[512];
+  if (trt_utf16_to_utf8(name, path, sizeof(path)) != 0 || !sc_file_path(path)) {
+    err_ref_for_current_thread() = saved_error;
+    return;
+  }
+  const unsigned n = g_sc_file_trace.fetch_add(1, std::memory_order_relaxed);
+  if (n >= 512) {
+    err_ref_for_current_thread() = saved_error;
+    return;
+  }
+  char line[900];
+  snprintf(line, sizeof(line), "kernel32: sc-file-trace %s path='%.500s' %s (FIX 98)",
+           api, path, verdict);
+  trt_core_log(line);
+  err_ref_for_current_thread() = saved_error;
+}
+
+void trace_sc_find_first(const char* api, const u16* name, void* result, void* info) {
+  const u32 saved_error = err_ref_for_current_thread();
+  char entry[260] = "";
+  if (info && result != (void*)(uintptr_t)-1) {
+    trt_utf16_to_utf8((const u16*)((u8*)info + 44), entry, sizeof(entry));
+  }
+  char verdict[512];
+  snprintf(verdict, sizeof(verdict), "ret=%p gle=%u entry='%s'", result,
+           (unsigned)saved_error, entry);
+  trace_jdk_file(api, name, verdict);
+  trace_sc_file(api, name, verdict);
+  err_ref_for_current_thread() = saved_error;
+}
+
 } // namespace
 
 void trt_bridge_set_exe_path(const char* zpath) {
@@ -3884,6 +3930,20 @@ int TRT_STDCALL trt_DisableThreadLibraryCalls(void* handle) {
 void* TRT_STDCALL trt_GetProcAddress(void* handle, const char* name) {
   const uintptr_t name_value = reinterpret_cast<uintptr_t>(name);
   const bool by_ordinal = name && name_value < 0x10000;
+  const bool opengl_probe = name && !by_ordinal &&
+      (strcmp(name, "glGetString") == 0 || strcmp(name, "glGetStringi") == 0 ||
+       strcmp(name, "glGetIntegerv") == 0 || strcmp(name, "wglCreateContext") == 0);
+  if (opengl_probe) {
+    const bool synthetic = handle && trt_images_is_synthetic(handle);
+    const char* mod = synthetic ? trt_images_synth_name(handle)
+                                : (handle ? trt_images_name(handle) : nullptr);
+    char line[512];
+    snprintf(line, sizeof(line),
+             "opengl32-gpa: handle=%p synthetic=%d mod=%s name=%s route=%d",
+             handle, synthetic ? 1 : 0, mod ? mod : "?", name,
+             mod ? (int)trt_module_catalog_route(mod) : (int)TRT_ROUTE_MISSING);
+    trt_core_log(line);
+  }
   // UCRT common_exit() resolves AppPolicyGetProcessTerminationMethod and
   // CorExitProcess right before ExitProcess(). Recording those probes in
   // gap_trace clobbers last_api with "GetProcAddress" on every guest_exit.
@@ -4624,9 +4684,44 @@ void find_fill_data(void* data, const char* name, bool is_dir, off_t size,
   wname[i] = 0;
 }
 
-// "." and ".." are excluded the Win32 way (FindFirstFile never returns them)
+// "." and ".." are excluded from the MERGED listings (the merge dedup would
+// otherwise yield them once per source). Real Windows DOES return "." and
+// ".." first for directory enumerations - see find_empty_dir_dot below for
+// the one case where that difference is load-bearing.
 bool find_skip_dot(const char* n) {
   return n[0] == '.' && (n[1] == 0 || (n[1] == '.' && n[2] == 0));
+}
+
+// Fix 96 (.306): a REAL Windows FindFirstFile answers an EXISTING but EMPTY
+// directory with success - the "." pseudo-entry - not ERROR_FILE_NOT_FOUND.
+// find_skip_dot filters "."/".." from the merged listing, so a freshly
+// created (still empty) write-overlay directory answered INVALID_HANDLE
+// with lasterr=2. Corretto's JDK-NIO WindowsDirectoryStream maps error 2 to
+// NoSuchFileException, and Severed Chains' unpacker died on exactly that
+// sequence on the console (2026-12-23, .60): Files.createDirectories(
+// "./files") materialised the empty shadow, Files.walk("./files") threw
+// NoSuchFileException -> "Failed to unpack files" -> the launch never left
+// the loader. Windows-exact repair: synthesize the "." entry only when the
+// directory itself exists and the pattern is the any-name wildcard
+// ("*" / "*.*"); a no-match "*.txt" keeps the honest ERROR_FILE_NOT_FOUND.
+bool find_empty_dir_dot(void* found, const char* pat, const char* dir_a,
+                        const char* dir_b, const char* guest_utf8) {
+  if (!pat || pat[0] != '*') return false;
+  if (!(pat[1] == 0 || (pat[1] == '.' && pat[2] == '*' && pat[3] == 0)))
+    return false;
+  int d = 0;
+  bool exists = dir_a && dir_a[0] && trt_vfs_stat(dir_a, &d, nullptr) == 0 && d;
+  if (!exists)
+    exists = dir_b && dir_b[0] && trt_vfs_stat(dir_b, &d, nullptr) == 0 && d;
+  if (!exists) return false;
+  find_fill_data(found, ".", true, 0, 0, 0, 0);
+  char line[700];
+  snprintf(line, sizeof(line),
+           "kernel32: FindFirstFileExW('%s') -> handle (existing empty dir "
+           "answers the Win32 \".\" pseudo-entry; Fix 96)",
+           guest_utf8 ? guest_utf8 : "");
+  boot_log(line);
+  return true;
 }
 
 // Disc-image enumeration: one record per ISO directory entry, filtered by the
@@ -4714,6 +4809,11 @@ bool find_advance_win(int slot, void* info) {
           char fnm[260];
           find_win_name_utf8(native_fd, fnm, sizeof(fnm));
           if (find_skip_dot(fnm)) continue;
+          // Fix 97: shadow scan honours D-marks (see find_advance_posix).
+          char child[1024];
+          if (c.z_rel[0]) snprintf(child, sizeof(child), "%s/%s", c.z_rel, fnm);
+          else snprintf(child, sizeof(child), "%s", fnm);
+          if (trt_vfs_is_z_deleted_rel(child, 1)) continue;
           find_seen_push(c, fnm);
         }
         memcpy(info, &native_fd, sizeof(WIN32_FIND_DATAW));
@@ -4807,6 +4907,16 @@ bool find_advance_posix(int slot, void* info, char* matched_name,
       }
       if (find_skip_dot(e->d_name)) continue;
       if (!find_match(c.pattern, e->d_name)) continue;
+      // Fix 97: the shadow scan must honour D-marks like the mod and ro
+      // scans already do. A deleted-marked shadow leftover must not be
+      // offered to the guest while every stat/open layer answers "gone"
+      // - that pair is what the unpacker walk died on.
+      if (c.is_z) {
+        char child[1024];
+        if (c.z_rel[0]) snprintf(child, sizeof(child), "%s/%s", c.z_rel, e->d_name);
+        else snprintf(child, sizeof(child), "%s", e->d_name);
+        if (trt_vfs_is_z_deleted_rel(child, 1)) continue;
+      }
       if (c.is_z) find_seen_push(c, e->d_name);
       struct stat st;
       char fullp[1100];
@@ -5126,9 +5236,21 @@ void* find_first_file(const u16* name, void* found) {
       trt_vfs_resolve_z_pair_utf16(wdir, ov, sizeof(ov), ro, sizeof(ro),
                                    zrel, sizeof(zrel)) == 0;
   if (is_z) {
-    if (zrel[0] && trt_vfs_is_z_deleted_rel(zrel, 0)) {
-      err_ref_for_current_thread() = 3;
-      return (void*)(uintptr_t)-1;
+    if (zrel[0]) {
+      // Fix 97: the deleted/whited-out check must honour the REAL write-
+      // overlay existence. The old hardcoded is_z_deleted_rel(zrel, 0)
+      // answered "deleted" for every subdirectory under a guest-created
+      // (opaque-marked) parent even when the shadow dir exists - while the
+      // parent enumeration still offered the entry, the exact pair that
+      // killed the unpacker walk (NoSuchFileException at
+      // files\SECT\DRGN0.BIN\2554\0, 2026-12-23).
+      int ov_dir = 0;
+      const bool ov_here = ov[0] && trt_vfs_stat(ov, &ov_dir, nullptr) == 0 &&
+                          ov_dir;
+      if (trt_vfs_is_z_deleted_rel_ov(zrel, ov_here ? 1 : 0)) {
+        err_ref_for_current_thread() = 3;
+        return (void*)(uintptr_t)-1;
+      }
     }
   } else {
     if (trt_vfs_resolve_utf16(wdir, host, sizeof(host)) != 0)
@@ -5269,11 +5391,28 @@ void* find_first_file(const u16* name, void* found) {
       char fnm[260];
       find_win_name_utf8(native_fd, fnm, sizeof(fnm));
       if (!find_skip_dot(fnm)) {
-        find_seen_push(c, fnm);
-        memcpy(found, &native_fd, sizeof(WIN32_FIND_DATAW));
-        return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+        // Fix 97: shadow scan honours D-marks (see find_advance_posix).
+        bool delmark = false;
+        if (is_z) {
+          char child[1024];
+          if (zrel[0]) snprintf(child, sizeof(child), "%s/%s", zrel, fnm);
+          else snprintf(child, sizeof(child), "%s", fnm);
+          delmark = trt_vfs_is_z_deleted_rel(child, 1) != 0;
+        }
+        if (!delmark) {
+          find_seen_push(c, fnm);
+          memcpy(found, &native_fd, sizeof(WIN32_FIND_DATAW));
+          return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+        }
       }
       if (find_advance_win(slot, found)) {
+        return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+      }
+      // Fix 96: the shadow dir exists but enumerates nothing - Windows
+      // answers "." here instead of ERROR_FILE_NOT_FOUND.
+      if (find_empty_dir_dot(found, pat, ov, c.opaque_ro ? nullptr : ro,
+                             utf8)) {
+        err_ref_for_current_thread() = 0;
         return (void*)(uintptr_t)(0x88800000u | (u32)slot);
       }
       find_free(slot);
@@ -5284,6 +5423,11 @@ void* find_first_file(const u16* name, void* found) {
   c.phase = (c.mod_dir_count > 0) ? 1 : 2;
   g_find_used[slot] = true;
   if (find_advance_win(slot, found)) {
+    return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+  }
+  // Fix 96: existing-but-empty Z: dir (shadow or base) answers ".".
+  if (find_empty_dir_dot(found, pat, ov, c.opaque_ro ? nullptr : ro, utf8)) {
+    err_ref_for_current_thread() = 0;
     return (void*)(uintptr_t)(0x88800000u | (u32)slot);
   }
   find_free(slot);
@@ -5361,6 +5505,15 @@ void* find_first_file(const u16* name, void* found) {
   g_find_used[slot] = true;
   char matched[260] = {};
   if (!find_advance_posix(slot, found, matched, sizeof(matched))) {
+    // Fix 96: an existing but empty directory answers the Win32 "."
+    // pseudo-entry instead of ERROR_FILE_NOT_FOUND (JDK-NIO maps error 2
+    // to NoSuchFileException and dies on fresh mkdirs otherwise).
+    if ((is_z && find_empty_dir_dot(found, pat, ov,
+                                    c.opaque_ro ? nullptr : ro, utf8)) ||
+        (!is_z && find_empty_dir_dot(found, pat, host, nullptr, utf8))) {
+      err_ref_for_current_thread() = 0;
+      return (void*)(uintptr_t)(0x88800000u | (u32)slot);
+    }
     find_free(slot);
     char line[640];
     snprintf(line, sizeof(line), "kernel32: FindFirstFileExW('%s') -> "
@@ -10678,11 +10831,9 @@ void* TRT_STDCALL trt_FindFirstFileExW(const u16* name, u32 level, void* info,
                                        u32 search_op, void* extra, u32 flags) {
   (void)level; (void)search_op; (void)extra; (void)flags;
   trace_jdk_file("FindFirstFileExW", name, "enter");
+  trace_sc_file("FindFirstFileExW", name, "enter");
   void* result = find_first_file(name, info);
-  char verdict[96];
-  snprintf(verdict, sizeof(verdict), "ret=%p gle=%u", result,
-           (unsigned)err_ref_for_current_thread());
-  trace_jdk_file("FindFirstFileExW", name, verdict);
+  trace_sc_find_first("FindFirstFileExW", name, result, info);
   return result;
 }
 
@@ -10694,24 +10845,52 @@ int TRT_STDCALL trt_FindNextFileW(void* handle, void* info) {
     return 0;
   }
   const int slot = (int)(v & 0xFFFFF);
+  auto trace_next = [&](const char* verdict) {
+    const u32 saved_error = err_ref_for_current_thread();
+    find_ctx& c = g_find_ctx[slot];
+    if (!c.is_z || (c.z_rel[0] && !sc_file_path(c.z_rel))) {
+      err_ref_for_current_thread() = saved_error;
+      return;
+    }
+    static std::atomic<unsigned> calls{0};
+    if (calls.fetch_add(1, std::memory_order_relaxed) >= 1024) {
+      err_ref_for_current_thread() = saved_error;
+      return;
+    }
+    char entry[260] = "";
+    if (info) trt_utf16_to_utf8((const u16*)((u8*)info + 44), entry, sizeof(entry));
+    char line[1100];
+    snprintf(line, sizeof(line),
+             "kernel32: sc-find-next zrel='%s' opaque=%d phase=%d entry='%s' %s gle=%u (FIX 98)",
+             c.z_rel, c.opaque_ro ? 1 : 0, c.phase, entry, verdict,
+             (unsigned)saved_error);
+    trt_core_log(line);
+    err_ref_for_current_thread() = saved_error;
+  };
   if (g_find_ctx[slot].is_iso) {
     if (!find_iso_next(slot, info)) {
       err_ref_for_current_thread() = 18;  // NO_MORE_FILES
+      trace_next("no-more");
       return 0;
     }
+    trace_next("ok");
     return 1;
   }
 #if defined(_WIN32)
   if (!find_advance_win(slot, info)) {
     err_ref_for_current_thread() = 18;  // NO_MORE_FILES
+    trace_next("no-more");
     return 0;
   }
+  trace_next("ok");
   return 1;
 #else
   if (!find_advance_posix(slot, info, nullptr, 0)) {
     err_ref_for_current_thread() = 18;  // ERROR_NO_MORE_FILES
+    trace_next("no-more");
     return 0;
   }
+  trace_next("ok");
   return 1;
 #endif
 }
@@ -10728,11 +10907,9 @@ int TRT_STDCALL trt_FindClose(void* handle) {
 
 void* TRT_STDCALL trt_FindFirstFileW(const u16* name, void* info) {
   trace_jdk_file("FindFirstFileW", name, "enter");
+  trace_sc_file("FindFirstFileW", name, "enter");
   void* result = find_first_file(name, info);
-  char verdict[96];
-  snprintf(verdict, sizeof(verdict), "ret=%p gle=%u", result,
-           (unsigned)err_ref_for_current_thread());
-  trace_jdk_file("FindFirstFileW", name, verdict);
+  trace_sc_find_first("FindFirstFileW", name, result, info);
   return result;
 }
 
@@ -10921,6 +11098,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
   if (!name || !info) return 0;
   (void)level;
   trace_jdk_file("GetFileAttributesExW", name, "enter");
+  trace_sc_file("GetFileAttributesExW", name, "enter");
   // Fix 92 (.302): Der Severed-Chains-Modloader crasht weiter mit
   // NoSuchFileException auf .\mods, OBWOHL CreateFileW (Fix 91) fuer den
   // Pfad NIE aufgerufen wird - NIO fragt die Attribute VOR dem Open an.
@@ -10966,6 +11144,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
       d[8] = (u32)(sz & 0xFFFFFFFFu);
     }
     trace_jdk_file("GetFileAttributesExW", name, "stat-ok");
+    trace_sc_file("GetFileAttributesExW", name, "stat-ok");
     fix92_line("stat-ok-dir", host, 0);
     return 1;
   }
@@ -10976,6 +11155,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
     struct trt_iso* iso = trt_vfs_image_for_guest_utf16(name, rel, sizeof(rel));
     if (!iso || trt_iso_stat(iso, rel, &is_dir, &sz) != 0) {
       err_ref_for_current_thread() = 2;  // FILE_NOT_FOUND
+      trace_sc_file("GetFileAttributesExW", name, "image-fail");
       return 0;
     }
     u32* d = (u32*)info;
@@ -10985,6 +11165,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
       d[7] = (u32)(sz >> 32);
       d[8] = (u32)(sz & 0xFFFFFFFFu);
     }
+    trace_sc_file("GetFileAttributesExW", name, "image-ok");
     return 1;
   }
   const bool local_ok =
@@ -10995,6 +11176,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
         !trt_vfs_remote_stat_utf16(name, &sz, &is_dir)) {
       err_ref_for_current_thread() = 2;  // FILE_NOT_FOUND
       trace_jdk_file("GetFileAttributesExW", name, "stat-fail");
+      trace_sc_file("GetFileAttributesExW", name, "stat-fail");
       fix92_line("stat-fail", host, errno);
       return 0;
     }
@@ -11009,6 +11191,7 @@ int TRT_STDCALL trt_GetFileAttributesExW(const u16* name, u32 level, void* info)
     d[8] = (u32)(sz & 0xFFFFFFFFu);  // nFileSizeLow (+32)
   }
   trace_jdk_file("GetFileAttributesExW", name, "stat-ok");
+  trace_sc_file("GetFileAttributesExW", name, "stat-ok");
   return 1;
 }
 

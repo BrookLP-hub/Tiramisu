@@ -1380,6 +1380,35 @@ int trt_vfs_is_z_opaque_rel(const char* z_rel) {
   return opq ? 1 : 0;
 }
 
+// Fix 97 (.307): open-side deleted check for a Z: directory being enumerated.
+// is_z_deleted_rel(rel, 0) whited the path out via
+// is_rel_whited_out_locked with a hardcoded ov_exists=false - so opening a
+// subdirectory UNDER a guest-created (opaque-marked) parent answered
+// "deleted" even when the subdirectory exists in the write overlay.
+// FindFirstFileW(parent\*) still offered the very same entry from the
+// shadow scan, and Corretto's WindowsDirectoryStream died on the pair:
+// NoSuchFileException -> "Failed to unpack files" (DRGN0.BIN/2554/0 round,
+// 2026-12-23, .62-args). This variant takes the REAL overlay existence: a
+// shadow entry wins over an opaque ancestor, exactly like the enumeration
+// layers resolve it.
+int trt_vfs_is_z_deleted_rel_ov(const char* z_rel, int ov_exists) {
+  if (!z_rel || !z_rel[0]) return 0;
+  char rel[1024];
+  to_lower_rel(z_rel, rel, sizeof(rel));
+  if (!rel[0]) return 0;
+  vfs_lock();
+  if (is_mod_tombstoned_locked(rel)) {
+    vfs_unlock();
+    return 1;
+  }
+  const vfs_mount* cm = find_mount("c:");
+  if (cm) ensure_whiteouts_loaded_locked(cm->target);
+  bool del = vec_has(&g_z_deleted, rel);
+  if (!del) del = is_rel_whited_out_locked(rel, ov_exists != 0);
+  vfs_unlock();
+  return del ? 1 : 0;
+}
+
 void trt_vfs_mark_z_deleted_utf16(const u16* guest_path, int is_deleted,
                                   int is_dir) {
   if (!guest_path || !guest_path[0]) return;

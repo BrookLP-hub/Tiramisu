@@ -71,6 +71,7 @@ std::vector<guest_window> g_wins;
 u64 g_next_hwnd = 0x00010001;
 
 extern "C" void trt_user32_invalidate(void* hwnd, const i32* rect);
+extern "C" void trt_user32_validate(void* hwnd, const i32* rect);
 
 struct createstruct_w {
   void* lpCreateParams;
@@ -489,7 +490,8 @@ int TRT_STDCALL trt_UpdateWindow(void* hwnd) {
 }
 
 i64 TRT_STDCALL trt_DefWindowProcW(void* hwnd, u32 msg, u64 wp, i64 lp) {
-  (void)hwnd; (void)wp; (void)lp;
+  if (msg == 0x000Fu) trt_user32_validate(hwnd, nullptr);
+  (void)wp; (void)lp;
   return (msg == 0x0010u /*WM_CLOSE*/ || msg == 0x0081u /*WM_NCCREATE*/) ? 1 : 0;
 }
 

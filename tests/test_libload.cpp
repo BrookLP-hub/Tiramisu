@@ -12,7 +12,13 @@
 #include "../src/trt/images.h"
 #include "../src/trt/dynamic_api.h"
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <filesystem>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,9 +99,22 @@ void linux_release(void* base, size_t bytes) {
 
 char g_log[16384];
 size_t g_log_len = 0;
+std::mutex g_attach_mu;
+std::condition_variable g_attach_cv;
+bool g_attach_armed = false;
+bool g_attach_waiting = false;
+bool g_attach_release = false;
 
 void linux_log(const char* line) {
   printf("  [trt] %s\n", line);
+  if (strstr(line, "racer.dll entry call") && strstr(line, "reason=1")) {
+    std::unique_lock<std::mutex> lock(g_attach_mu);
+    if (g_attach_armed) {
+      g_attach_waiting = true;
+      g_attach_cv.notify_all();
+      g_attach_cv.wait(lock, [] { return g_attach_release; });
+    }
+  }
   const size_t n = strlen(line);
   if (g_log_len + n + 2 < sizeof(g_log)) {
     memcpy(g_log + g_log_len, line, n);
@@ -184,6 +203,103 @@ int failures = 0;
     if (cond) printf("  PASS %s\n", msg);                            \
     else { printf("  FAIL %s\n", msg); ++failures; }                 \
   } while (0)
+
+void loader_attach_detach_race(const std::string& source_dll) {
+  char tmp_dir[] = "/tmp/trt_loader_race_XXXXXX";
+  char* created = mkdtemp(tmp_dir);
+  CHECK(created != nullptr, "created temp dir for loader attach/detach race");
+  if (!created) return;
+  const std::filesystem::path racer_path =
+      std::filesystem::path(created) / "racer.dll";
+  std::error_code ec;
+  std::filesystem::copy_file(source_dll, racer_path,
+                             std::filesystem::copy_options::overwrite_existing, ec);
+  CHECK(!ec, "copied guest DLL for loader attach/detach race");
+  if (ec) {
+    rmdir(created);
+    return;
+  }
+
+  g_ring_n = 0;
+  g_fake_calls = 0;
+  {
+    std::lock_guard<std::mutex> lock(g_attach_mu);
+    g_attach_armed = true;
+    g_attach_waiting = false;
+    g_attach_release = false;
+  }
+  std::atomic<trt_image*> raced{nullptr};
+  std::atomic<bool> load_done{false};
+  std::atomic<bool> notify_entered{false};
+  std::atomic<bool> notify_done{false};
+  std::thread loader([&] {
+    raced.store(trt_load_pe(racer_path.c_str(), "racer.dll", 1),
+                std::memory_order_release);
+    load_done.store(true, std::memory_order_release);
+  });
+
+  bool attach_waiting = false;
+  {
+    std::unique_lock<std::mutex> lock(g_attach_mu);
+    attach_waiting = g_attach_cv.wait_for(lock, std::chrono::seconds(5),
+                                          [] { return g_attach_waiting; });
+  }
+  CHECK(attach_waiting, "loader reached the controlled PROCESS_ATTACH window");
+  if (!attach_waiting) {
+    {
+      std::lock_guard<std::mutex> lock(g_attach_mu);
+      g_attach_armed = false;
+      g_attach_release = true;
+    }
+    g_attach_cv.notify_all();
+    loader.join();
+    std::filesystem::remove(racer_path, ec);
+    rmdir(created);
+    return;
+  }
+
+  std::thread notifier([&] {
+    notify_entered.store(true, std::memory_order_release);
+    trt_images_notify_thread(3);
+    notify_done.store(true, std::memory_order_release);
+  });
+  while (!notify_entered.load(std::memory_order_acquire))
+    std::this_thread::yield();
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  CHECK(!notify_done.load(std::memory_order_acquire),
+        "THREAD_DETACH waits until PROCESS_ATTACH completes");
+  {
+    std::lock_guard<std::mutex> lock(g_attach_mu);
+    g_attach_armed = false;
+    g_attach_release = true;
+  }
+  g_attach_cv.notify_all();
+  loader.join();
+  notifier.join();
+
+  trt_image* image = raced.load(std::memory_order_acquire);
+  CHECK(load_done.load(std::memory_order_acquire) && image != nullptr,
+        "controlled DLL load completed");
+  int attach_index = -1;
+  int detach_index = -1;
+  if (image) {
+    const u64 lo = (u64)(uintptr_t)image->base;
+    const u64 hi = lo + image->size_of_image;
+    for (u64 i = 0; i < g_ring_n && i < 8; ++i) {
+      if (g_ring_caller[i] < lo || g_ring_caller[i] >= hi) continue;
+      if (g_ring_rcx[i] == 0xD10u && g_ring_rdx[i] == 0x1111u)
+        attach_index = (int)i;
+      if (g_ring_rcx[i] == 0xD13u && g_ring_rdx[i] == 0x3333u)
+        detach_index = (int)i;
+    }
+  }
+  CHECK(attach_index >= 0, "racer DLL recorded PROCESS_ATTACH");
+  CHECK(detach_index >= 0, "racer DLL received the waiting THREAD_DETACH");
+  CHECK(attach_index >= 0 && detach_index > attach_index,
+        "racer DLL notifications are ordered attach before detach");
+  std::filesystem::remove(racer_path, ec);
+  rmdir(created);
+}
 
 } // namespace
 
@@ -419,6 +535,7 @@ int main(int argc, char** argv) {
     }
   }
 
+  loader_attach_detach_race(dll_path);
   printf("\nRESULT: %s\n", failures ? "FAILURES" : "ALL PASS");
   return failures ? 1 : 0;
 }

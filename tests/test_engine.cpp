@@ -57,6 +57,8 @@ u32 TRT_STDCALL trt_GetTempFileNameW(const u16*, const u16*, u32, u16*);
 u32 TRT_STDCALL trt_GetTempFileNameA(const char*, const char*, u32, char*);
 u32 TRT_STDCALL trt_GetFileAttributesW(const u16*);
 int TRT_STDCALL trt_CreateDirectoryW(const u16*, void*);
+int TRT_STDCALL trt_DeleteFileW(const u16*);
+int TRT_STDCALL trt_RemoveDirectoryW(const u16*);
 u64 TRT_STDCALL trt_GetTickCount64(void);
 void TRT_STDCALL trt_PostQuitMessage(i32);
 void* TRT_STDCALL trt_CreateWindowExW(u32, const u16*, const u16*, u32,
@@ -769,6 +771,39 @@ int main(int argc, char** argv) {
     }
     CHECK(trt_FindFirstFileA("C:\\nodir\\*", &fa) == (void*)(uintptr_t)-1,
           "FindFirstFileA(missing dir) -> INVALID_HANDLE_VALUE");
+
+    // ---- Fix 96: an EXISTING but EMPTY directory enumerates like real
+    // Windows: FindFirstFile answers the "." pseudo-entry, never
+    // ERROR_FILE_NOT_FOUND. Corretto's JDK-NIO WindowsDirectoryStream maps
+    // error 2 to NoSuchFileException - Severed Chains' unpacker died on a
+    // freshly created empty dir exactly that way (console log 2026-12-23).
+    char emptydir[600];
+    snprintf(emptydir, sizeof(emptydir), "%s/seed_empty", argv[2]);
+    mkdir(emptydir, 0755);
+    u16 pat_e[] = { 'C', ':', '\\', 's', 'e', 'e', 'd', '_', 'e', 'm', 'p',
+                    't', 'y', '\\', '*', 0 };
+    memset(&fd, 0, sizeof(fd));
+    void* eh = trt_FindFirstFileExW(pat_e, 0, &fd, 0, nullptr, 0);
+    CHECK(eh != (void*)(uintptr_t)-1,
+          "Fix 96 empty dir -> real handle (Windows answers \".\")");
+    if (eh != (void*)(uintptr_t)-1) {
+      char n[64] = {};
+      for (int i = 0; fd.name[i] && i < 63; ++i) n[i] = (char)fd.name[i];
+      CHECK(strcmp(n, ".") == 0, "first entry of an empty dir is \".\"");
+      CHECK(fd.attrs == 0x10u, "the \".\" entry carries FILE_ATTRIBUTE_DIRECTORY");
+      memset(&fd, 0, sizeof(fd));
+      CHECK(trt_FindNextFileW(eh, &fd) == 0,
+            "empty dir enumerates nothing beyond the \".\" pseudo-entry");
+      CHECK(trt_FindClose(eh) == 1, "empty-dir handle closes");
+    }
+    // a no-match pattern in the same existing dir keeps the honest
+    // ERROR_FILE_NOT_FOUND (Windows only yields \".\" for \"*\"/\"*.*\")
+    u16 pat_e2[] = { 'C', ':', '\\', 's', 'e', 'e', 'd', '_', 'e', 'm', 'p',
+                     't', 'y', '\\', '*', '.', 't', 'x', 't', 0 };
+    memset(&fd, 0, sizeof(fd));
+    CHECK(trt_FindFirstFileExW(pat_e2, 0, &fd, 0, nullptr, 0) ==
+              (void*)(uintptr_t)-1,
+          "Fix 96 no-match pattern (*.txt) stays ERROR_FILE_NOT_FOUND");
   }
 
   // ---- STAGE 9: WIN32_FILE_ATTRIBUTE_DATA layout (GetFileAttributesExW) ----
@@ -931,6 +966,142 @@ int main(int argc, char** argv) {
           "CreateDirectoryW(Z:\\sub\\deep) creates overlay parents");
     CHECK(trt_GetFileAttributesW(wpath) == 0x10u,
           "GetFileAttributesW(Z:\\sub\\deep) -> 0x10 directory");
+
+    // Fix 96, the Severed Chains scenario verbatim: a FRESHLY created (still
+    // empty) Z: shadow dir must enumerate - the JDK calls
+    // FindFirstFileW("z:\\<dir>\\*") right after Files.createDirectories and
+    // used to read ERROR_FILE_NOT_FOUND -> NoSuchFileException.
+    {
+      struct find_data_e { u32 attrs; u32 c_lo, c_hi, a_lo, a_hi, w_lo, w_hi;
+                           u32 szhi, szlo, r1, r2;
+                           u16 name[260]; u16 alt[14]; };
+      static_assert(offsetof(find_data_e, name) == 44,
+                    "real WIN32_FIND_DATAW cFileName offset");
+      find_data_e fde{};
+      u16 wpat_e[256];
+      w16(wpat_e, "Z:\\sub\\deep\\*");
+      void* fhe = trt_FindFirstFileExW(wpat_e, 0, &fde, 0, nullptr, 0);
+      CHECK(fhe != (void*)(uintptr_t)-1,
+            "Fix 96 fresh empty Z: shadow dir enumerates (handle, not err 2)");
+      if (fhe != (void*)(uintptr_t)-1) {
+        char nm[64] = {};
+        for (int i = 0; fde.name[i] && i < 63; ++i) nm[i] = (char)fde.name[i];
+        CHECK(strcmp(nm, ".") == 0,
+              "fresh empty Z: shadow dir answers the \".\" pseudo-entry");
+        CHECK(fde.attrs == 0x10u,
+              "the \".\" entry carries FILE_ATTRIBUTE_DIRECTORY");
+        memset(&fde, 0, sizeof(fde));
+        CHECK(trt_FindNextFileW(fhe, &fde) == 0,
+              "fresh empty shadow enumerates nothing beyond \".\"");
+        trt_FindClose(fhe);
+      }
+    }
+
+    // Fix 97, the .62-args console crash verbatim: unpack creates dirs with
+    // CreateDirectoryW (new dirs carry the opaque mark), then the walker
+    // descends. The child of an opaque-marked parent must OPEN - the old
+    // hardcoded ov_exists=false whited it out as "deleted" while the very
+    // same parent listing offered it (NoSuchFileException ->
+    // "Failed to unpack files" at files\SECT\DRGN0.BIN\2554\0).
+    {
+      struct find_data_f { u32 attrs; u32 c_lo, c_hi, a_lo, a_hi, w_lo, w_hi;
+                           u32 szhi, szlo, r1, r2;
+                           u16 name[260]; u16 alt[14]; };
+      static_assert(offsetof(find_data_f, name) == 44,
+                    "real WIN32_FIND_DATAW cFileName offset");
+
+      w16(wpath, "Z:\\w97\\p");
+      CHECK(trt_CreateDirectoryW(wpath, nullptr) == 1,
+            "Fix 97 setup: CreateDirectoryW(Z:\\w97\\p) (new shadow dir)");
+      w16(wpath, "Z:\\w97\\p\\c");
+      CHECK(trt_CreateDirectoryW(wpath, nullptr) == 1,
+            "Fix 97 setup: CreateDirectoryW(Z:\\w97\\p\\c) (shadow child)");
+
+      find_data_f fd_p{};
+      u16 wpat_f[256];
+      w16(wpat_f, "Z:\\w97\\p\\*");
+      void* h_p = trt_FindFirstFileExW(wpat_f, 0, &fd_p, 0, nullptr, 0);
+      CHECK(h_p != (void*)(uintptr_t)-1,
+            "Fix 97 opaque-marked parent enumerates (shadow exists)");
+      if (h_p != (void*)(uintptr_t)-1) trt_FindClose(h_p);
+
+      find_data_f fd_c{};
+      w16(wpat_f, "Z:\\w97\\p\\c\\*");
+      void* h_c = trt_FindFirstFileExW(wpat_f, 0, &fd_c, 0, nullptr, 0);
+      CHECK(h_c != (void*)(uintptr_t)-1,
+            "Fix 97 shadow child under opaque parent OPENS (not 'deleted')");
+      if (h_c != (void*)(uintptr_t)-1) {
+        char nm[64] = {};
+        for (int i = 0; fd_c.name[i] && i < 63; ++i) nm[i] = (char)fd_c.name[i];
+        CHECK(strcmp(nm, ".") == 0,
+              "empty shadow child answers the \".\" pseudo-entry (Fix 96+97)");
+        trt_FindClose(h_c);
+      }
+    }
+
+    // Fix 97b: a D-marked leftover must not be OFFERED by the shadow scan.
+    // The crashed .60-.62 console rounds left exactly this pair behind:
+    // host shadow dir present + persisted D mark - the parent listing
+    // answered the entry (phase-0 had no D filter) and the open answered
+    // "deleted". Windows semantics: a deleted directory never appears in
+    // its parent's enumeration.
+    {
+      struct find_data_g { u32 attrs; u32 c_lo, c_hi, a_lo, a_hi, w_lo, w_hi;
+                           u32 szhi, szlo, r1, r2;
+                           u16 name[260]; u16 alt[14]; };
+
+      char ro97[600], ov97[600];
+      snprintf(ro97, sizeof(ro97), "%s/w97b", zdir);
+      mkdir(ro97, 0755);
+      snprintf(ro97, sizeof(ro97), "%s/w97b/q", zdir);
+      mkdir(ro97, 0755);
+
+      w16(wpath, "Z:\\w97b\\q\\x.txt");
+      void* hx = trt_CreateFileW(wpath, 0x40000000u, 0u, nullptr, 2u, 0x80u, nullptr);
+      u32 nw97 = 0;
+      CHECK(hx != (void*)(uintptr_t)-1 &&
+                trt_WriteFile(hx, "x97", 3, &nw97, nullptr) == 1,
+            "Fix 97b setup: shadow file under ro dir");
+      if (hx != (void*)(uintptr_t)-1) trt_CloseHandle(hx);
+
+      w16(wpath, "Z:\\w97b\\q\\x.txt");
+      CHECK(trt_DeleteFileW(wpath) == 1, "Fix 97b setup: delete shadow file");
+      w16(wpath, "Z:\\w97b\\q");
+      CHECK(trt_RemoveDirectoryW(wpath) == 1,
+            "Fix 97b setup: RemoveDirectoryW ro dir records the D mark");
+
+      // simulate the crashed-session leftover: shadow dir back on the host
+      // while the D mark stays persisted in _z_whiteouts.idx
+      snprintf(ov97, sizeof(ov97), "%s/_z_write/w97b", argv[2]);
+      mkdir(ov97, 0755);
+      snprintf(ov97, sizeof(ov97), "%s/_z_write/w97b/q", argv[2]);
+      mkdir(ov97, 0755);
+
+      find_data_g fd_b{};
+      u16 wpat_g[256];
+      w16(wpat_g, "Z:\\w97b\\*");
+      void* h_b = trt_FindFirstFileExW(wpat_g, 0, &fd_b, 0, nullptr, 0);
+      bool offered_q = false;
+      if (h_b != (void*)(uintptr_t)-1) {
+        char nm[64] = {};
+        for (int i = 0; fd_b.name[i] && i < 63; ++i) nm[i] = (char)fd_b.name[i];
+        if (strcmp(nm, "q") == 0) offered_q = true;
+        struct find_data_g fd_n{};
+        while (trt_FindNextFileW(h_b, &fd_n)) {
+          char nm2[64] = {};
+          for (int i = 0; fd_n.name[i] && i < 63; ++i) nm2[i] = (char)fd_n.name[i];
+          if (strcmp(nm2, "q") == 0) offered_q = true;
+        }
+        trt_FindClose(h_b);
+      }
+      CHECK(!offered_q,
+            "Fix 97b D-marked shadow leftover is NOT offered by the listing");
+
+      w16(wpat_g, "Z:\\w97b\\q\\*");
+      void* h_q = trt_FindFirstFileExW(wpat_g, 0, &fd_b, 0, nullptr, 0);
+      CHECK(h_q == (void*)(uintptr_t)-1,
+            "Fix 97b D-marked dir stays unopenable (deleted stays deleted)");
+    }
 
     w16(wpath, "Z:\\sub\\deep\\f.txt");
     void* hs = trt_CreateFileW(wpath, 0x40000000u, 0u, nullptr, 2u, 0x80u, nullptr);
