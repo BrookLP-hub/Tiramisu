@@ -10199,8 +10199,11 @@ extern "C" void trt_qpc_site(char* buf, size_t cap) {
     if (!img || !img->base || !img_name || !img_name[0]) continue;
     const u64 ib = (u64)(uintptr_t)img->base;
     if (site >= ib && site < ib + img->size_of_image) {
+      const char* img_path = trt_images_nth_path(i);
       pos = (size_t)snprintf(buf, cap, "tid=%u %s+0x%llx", tid, img_name,
                              (unsigned long long)(site - ib));
+      if (img_path && img_path[0] && pos < cap)
+        pos += (size_t)snprintf(buf + pos, cap - pos, " path=%s", img_path);
       named = true;
       break;
     }
