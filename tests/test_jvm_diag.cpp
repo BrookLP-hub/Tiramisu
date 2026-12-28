@@ -313,13 +313,94 @@ void test_malloc_abort() {
   CHECK(g_captured_log.find(tid_field) != std::string::npos &&
             g_captured_log.find("caller=0x") != std::string::npos &&
             g_captured_log.find("frames=") != std::string::npos &&
+            g_captured_log.find("stack=0x") != std::string::npos &&
+            g_captured_log.find("bytes=") != std::string::npos &&
+            g_captured_log.find("candidates=") != std::string::npos &&
             g_captured_log.find("overflow=0") != std::string::npos,
-        "abort dump records tid caller frames and overflow");
+        "abort dump records tid caller frames stack metadata and overflow");
   g_captured_log.clear();
   CHECK(trt_jvm_diag_dump_abort(trt_GetCurrentThreadId(), capture_log) == 0 &&
             g_captured_log.empty(),
         "returning from original malloc deletes the in-flight entry");
   trt_jvm_diag_reset();
+}
+
+void test_stack_capture() {
+  trt_jvm_diag_reset();
+  const size_t image_size = 0xf2c000;
+  u8* base = (u8*)mmap(nullptr, image_size, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  CHECK(base != MAP_FAILED, "stack-capture JVM mapping succeeds");
+  if (base == MAP_FAILED) return;
+  memset(base, 0, image_size);
+  trt_image image = make_image(base);
+  bind_crt(&image);
+
+  const u64 indirect_pc = (u64)(uintptr_t)(base + 0x1006);
+  const u64 direct_pc = (u64)(uintptr_t)(base + 0x2005);
+  const u64 register_pc = (u64)(uintptr_t)(base + 0x3003);
+  const u64 rex_pc = (u64)(uintptr_t)(base + 0x4004);
+  const u64 invalid_pc = (u64)(uintptr_t)(base + 0x5000);
+  const u64 caller = (u64)(uintptr_t)(base + 0x6006);
+  const u8 indirect_call[6] = {0xff, 0x15, 0, 0, 0, 0};
+  const u8 direct_call[5] = {0xe8, 0, 0, 0, 0};
+  const u8 register_call[3] = {0xff, 0x50, 0x00};
+  const u8 rex_call[4] = {0x48, 0xff, 0x50, 0x00};
+  const u8 not_call[8] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
+  memcpy(base + 0x1000, indirect_call, sizeof(indirect_call));
+  memcpy(base + 0x2000, direct_call, sizeof(direct_call));
+  memcpy(base + 0x3000, register_call, sizeof(register_call));
+  memcpy(base + 0x4000, rex_call, sizeof(rex_call));
+  memcpy(base + 0x4ff8, not_call, sizeof(not_call));
+  memcpy(base + 0x6000, indirect_call, sizeof(indirect_call));
+
+  alignas(16) u64 stack[12] = {};
+  stack[0] = caller;
+  stack[1] = direct_pc;
+  stack[2] = direct_pc;
+  stack[3] = 9;
+  stack[4] = invalid_pc;
+  stack[5] = indirect_pc;
+  stack[6] = register_pc;
+  stack[7] = rex_pc;
+  stack[8] = direct_pc;
+  const u64 stack_begin = (u64)(uintptr_t)stack;
+  const u64 stack_end = (u64)(uintptr_t)(stack + 12);
+  trt_jvm_diag_stack_capture capture{};
+  CHECK(trt_jvm_diag_capture_stack(stack_begin, stack_end, caller, &capture) == 4,
+        "stack capture finds four validated call sites");
+  CHECK(capture.frames[0] == direct_pc && capture.frames[1] == indirect_pc &&
+            capture.frames[2] == register_pc && capture.frames[3] == rex_pc,
+        "stack capture preserves order and removes duplicates");
+  CHECK(capture.start == stack_begin && capture.bytes == 64 &&
+            capture.candidates == 6,
+        "stack capture records scanned bytes and image candidates");
+
+  trt_jvm_diag_stack_capture short_capture{};
+  CHECK(trt_jvm_diag_capture_stack(stack_begin, stack_begin + 16, caller,
+                                   &short_capture) == 1 &&
+            short_capture.frames[0] == direct_pc &&
+            short_capture.bytes == 16 && short_capture.candidates == 1,
+        "stack capture honors the supplied stack bound");
+  trt_jvm_diag_stack_capture empty_capture{};
+  CHECK(trt_jvm_diag_capture_stack(stack_begin, stack_begin, caller,
+                                   &empty_capture) == 0 &&
+            empty_capture.bytes == 0,
+        "empty stack range captures no frames");
+  alignas(16) u64 large_stack[600] = {};
+  trt_jvm_diag_stack_capture bounded_capture{};
+  CHECK(trt_jvm_diag_capture_stack((u64)(uintptr_t)large_stack,
+                                   (u64)(uintptr_t)(large_stack + 600), caller,
+                                   &bounded_capture) == 0 &&
+            bounded_capture.bytes == 4096 && bounded_capture.candidates == 0,
+        "stack capture enforces the absolute 4KiB scan bound");
+
+  trt_jvm_diag_reset();
+  trt_jvm_diag_stack_capture no_image{};
+  CHECK(trt_jvm_diag_capture_stack(stack_begin, stack_end, caller, &no_image) == 0 &&
+            no_image.candidates == 0,
+        "stack capture is inert without a signed JVM image");
+  munmap(base, image_size);
 }
 
 void test_bucket_dump() {
@@ -427,6 +508,7 @@ int main() {
   setvbuf(stdout, nullptr, _IONBF, 0);
   test_tracker();
   test_malloc_abort();
+  test_stack_capture();
   test_bucket_dump();
   if (failures) {
     printf("RESULT: FAIL %d\n", failures);
