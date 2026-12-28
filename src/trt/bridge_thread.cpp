@@ -260,19 +260,22 @@ struct parked_wait {
   u32 kind = 0;
   u32 handle_count = 1;
   u64 since_ms = 0;
+  u64 wait_retaddr = 0;
 };
 static parked_wait g_parked_waits[32];
 static u64 park_now_ms() {
   return (u64)std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-static void park_wait_add(u32 tid, u64 handle, u32 kind, u32 count) {
+static void park_wait_add(u32 tid, u64 handle, u32 kind, u32 count,
+                          u64 wait_retaddr) {
   for (int i = 0; i < 32; ++i) {
     if (g_parked_waits[i].tid == tid) {
       g_parked_waits[i].handle = handle;
       g_parked_waits[i].kind = kind;
       g_parked_waits[i].handle_count = count;
       g_parked_waits[i].since_ms = park_now_ms();
+      g_parked_waits[i].wait_retaddr = wait_retaddr;
       return;
     }
   }
@@ -283,6 +286,7 @@ static void park_wait_add(u32 tid, u64 handle, u32 kind, u32 count) {
       g_parked_waits[i].kind = kind;
       g_parked_waits[i].handle_count = count;
       g_parked_waits[i].since_ms = park_now_ms();
+      g_parked_waits[i].wait_retaddr = wait_retaddr;
       return;
     }
   }
@@ -299,8 +303,9 @@ static void park_wait_remove(u32 tid) {
 struct parked_wait_guard {
   u32 tid;
   bool active;
-  parked_wait_guard(u32 t, u64 h, u32 k, u32 c) : tid(t), active(true) {
-    park_wait_add(t, h, k, c);
+  parked_wait_guard(u32 t, u64 h, u32 k, u32 c, u64 ra = 0)
+      : tid(t), active(true) {
+    park_wait_add(t, h, k, c, ra);
   }
   ~parked_wait_guard() {
     if (active) park_wait_remove(tid);
@@ -3027,7 +3032,8 @@ static u32 wait_single_impl(u64 handle, u32 ms, bool alertable, void* guest_ret)
   // park with the event's last setter, so the partner is named
   // even if the thread never wakes. The RAII guard clears the
   // entry on every exit path.
-  parked_wait_guard park_guard(my_tid, handle, (u32)o->kind, 1);
+  parked_wait_guard park_guard(my_tid, handle, (u32)o->kind, 1,
+                                (u64)(uintptr_t)guest_ret);
   // .225 DIAG: watch an INFINITE park on a never-set event -- the
   // worker start signal. The creator thread is the one that must
   // set it; the gate trace records what that thread does instead.
@@ -3893,18 +3899,37 @@ extern "C" void trt_sync_parked_log(void) {
     any = true;
     const sync_object* o = object_for_locked(g_parked_waits[i].handle);
     char pl[256];
+    const u64 wra = g_parked_waits[i].wait_retaddr;
+    char wait_site[96] = "";
+    {
+      const int image_count = trt_images_count();
+      for (int img_i = 0; img_i < image_count; ++img_i) {
+        const trt_image* img = trt_images_nth(img_i);
+        const char* img_name = trt_images_nth_name(img_i);
+        if (!img || !img->base || !img_name || !img_name[0]) continue;
+        const u64 ib = (u64)(uintptr_t)img->base;
+        if (wra >= ib && wra < ib + img->size_of_image) {
+          snprintf(wait_site, sizeof(wait_site), " waiter_site=%s+0x%llx",
+                   img_name, (unsigned long long)(wra - ib));
+          break;
+        }
+      }
+      if (wra && !wait_site[0])
+        snprintf(wait_site, sizeof(wait_site), " waiter_site=off-image:%llx",
+                 (unsigned long long)wra);
+    }
     snprintf(pl, sizeof(pl),
              // .235 DIAG: creator_tid -- who created the event the parked
              // thread waits on (Sekiro: who created the workers'
              // never-set events 25b00042f/35b00042f/25b000438).
-             "sync: PARKED tid=%u handle=%llx kind=%u handles=%u parked_ms=%llu lastset=%u sets=%llu creator=%u",
+             "sync: PARKED tid=%u handle=%llx kind=%u handles=%u parked_ms=%llu lastset=%u sets=%llu creator=%u%s",
              g_parked_waits[i].tid,
              (unsigned long long)g_parked_waits[i].handle,
              g_parked_waits[i].kind, g_parked_waits[i].handle_count,
              (unsigned long long)(park_now_ms() - g_parked_waits[i].since_ms),
              o ? o->last_set_tid : 0u,
              o ? (unsigned long long)o->set_count : 0ull,
-             o ? o->creator_tid : 0u);
+             o ? o->creator_tid : 0u, wait_site);
     trt_core_log(pl);
   }
   if (!any) trt_core_log("sync: PARKED none");
