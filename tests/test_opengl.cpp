@@ -7,6 +7,7 @@
 #include "../src/trt/bridge_opengl32.h"
 #include "../src/trt/x86_cpu.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -134,6 +135,8 @@ struct gl_obs {
   u32 last_inst = 0;
   u8 last_indexed = 0;
   std::vector<u8> last_ps_cb0;
+  int constant_attrib = -1;
+  float constant_value[4] = {};
   int computes = 0;
   u32 last_gx = 0, last_gy = 0, last_gz = 0;
 };
@@ -189,6 +192,14 @@ void ob_draw(const trt_gl_draw_cmd* cmd, void*) {
   if (cmd->ps_cb0 && cmd->ps_cb0_bytes) {
     g_obs.last_ps_cb0.assign((const u8*)cmd->ps_cb0,
                              (const u8*)cmd->ps_cb0 + cmd->ps_cb0_bytes);
+  }
+  for (u32 i = 0; i < cmd->attrib_count; ++i) {
+    const auto& attrib = cmd->attribs[i];
+    if (attrib.divisor == 0xFE && cmd->inline_vb &&
+        attrib.offset + 16 <= cmd->inline_vb_bytes) {
+      g_obs.constant_attrib = (int)attrib.location;
+      memcpy(g_obs.constant_value, (const u8*)cmd->inline_vb + attrib.offset, 16);
+    }
   }
 }
 void ob_dispatch(u32, u32 gx, u32 gy, u32 gz, const void*, u32,
@@ -300,7 +311,8 @@ int main(int argc, char** argv) {
     int fmt = 0; u32 nfmt = 0;
     CHECK(cpf_arb((void*)1, nullptr, nullptr, 1, &fmt, &nfmt) == 1 && fmt == 1 && nfmt == 1,
           "wglChoosePixelFormatARB picks format 1");
-    void* ctx = cctx_arb((void*)1, nullptr, nullptr);
+    const int ctx_attribs[] = {0x2094, 1, 0x9126, 1, 0};
+    void* ctx = cctx_arb((void*)1, nullptr, ctx_attribs);
     CHECK(ctx && mkcur((void*)1, ctx) == 1, "wglCreateContextAttribsARB creates & activates");
     bool rejected = false;
     std::thread conflicting([&] { rejected = !mkcur((void*)1, ctx) && !delctx(ctx); });
@@ -313,6 +325,116 @@ int main(int argc, char** argv) {
     CHECK(transferred && mkcur((void*)1, ctx), "WGL releases a worker's binding when it exits");
     CHECK(strstr(ext_arb((void*)1), "WGL_ARB_create_context") != nullptr,
           "WGL extensions list WGL_ARB_create_context");
+
+    {
+      const char* required[] = {
+        "glBindFragDataLocationIndexed", "glGetFragDataIndex",
+        "glGenSamplers", "glDeleteSamplers", "glIsSampler", "glBindSampler",
+        "glSamplerParameteri", "glSamplerParameterf", "glSamplerParameteriv",
+        "glSamplerParameterfv", "glSamplerParameterIiv", "glSamplerParameterIuiv",
+        "glGetSamplerParameteriv", "glGetSamplerParameterfv",
+        "glGetSamplerParameterIiv", "glGetSamplerParameterIuiv",
+        "glQueryCounter", "glGetQueryObjecti64v", "glGetQueryObjectui64v",
+        "glVertexAttribDivisor", "glVertexAttribP1ui", "glVertexAttribP2ui",
+        "glVertexAttribP3ui", "glVertexAttribP4ui", "glVertexAttribP1uiv",
+        "glVertexAttribP2uiv", "glVertexAttribP3uiv", "glVertexAttribP4uiv",
+      };
+      int missing = 0;
+      for (const char* name : required) {
+        if (!gpa(name)) {
+          fprintf(stderr, "missing OpenGL 3.3 core proc: %s\n", name);
+          ++missing;
+        }
+      }
+      CHECK(missing == 0, "all LWJGL OpenGL 3.3 core capability procs resolve");
+      auto get_iv = (void(TRT_GUEST_ABI*)(u32, int*))gpa("glGetIntegerv");
+      int flags = 0, profile = 0;
+      get_iv(0x821E, &flags);
+      get_iv(0x9126, &profile);
+      CHECK(flags == 1 && profile == 1,
+            "context reports the requested debug core profile");
+
+      using p_gen_s = void(TRT_GUEST_ABI*)(int, u32*);
+      using p_del_s = void(TRT_GUEST_ABI*)(int, const u32*);
+      using p_is_s = u8(TRT_GUEST_ABI*)(u32);
+      using p_set_si = void(TRT_GUEST_ABI*)(u32, u32, const int*);
+      using p_set_sf = void(TRT_GUEST_ABI*)(u32, u32, const float*);
+      using p_set_su = void(TRT_GUEST_ABI*)(u32, u32, const u32*);
+      using p_get_si = void(TRT_GUEST_ABI*)(u32, u32, int*);
+      using p_get_sf = void(TRT_GUEST_ABI*)(u32, u32, float*);
+      using p_get_su = void(TRT_GUEST_ABI*)(u32, u32, u32*);
+      auto gen_s = (p_gen_s)gpa("glGenSamplers");
+      auto del_s = (p_del_s)gpa("glDeleteSamplers");
+      auto is_s = (p_is_s)gpa("glIsSampler");
+      auto set_si = (p_set_si)gpa("glSamplerParameteriv");
+      auto set_sf = (p_set_sf)gpa("glSamplerParameterfv");
+      auto set_sii = (p_set_si)gpa("glSamplerParameterIiv");
+      auto set_su = (p_set_su)gpa("glSamplerParameterIuiv");
+      auto get_si = (p_get_si)gpa("glGetSamplerParameteriv");
+      auto get_sf = (p_get_sf)gpa("glGetSamplerParameterfv");
+      auto get_sii = (p_get_si)gpa("glGetSamplerParameterIiv");
+      auto get_su = (p_get_su)gpa("glGetSamplerParameterIuiv");
+      CHECK(gen_s && del_s && is_s && set_si && set_sf && set_sii && set_su &&
+                get_si && get_sf && get_sii && get_su,
+            "sampler object and vector parameter procs resolve");
+      if (gen_s && del_s && is_s && set_si && set_sf && set_sii && set_su &&
+          get_si && get_sf && get_sii && get_su) {
+        u32 sampler = 0;
+        gen_s(1, &sampler);
+        CHECK(sampler != 0 && is_s(sampler) == 1, "glGenSamplers/glIsSampler track live objects");
+        const int wrap_r = 0x812F;
+        int got_wrap_r = 0;
+        set_si(sampler, 0x8072, &wrap_r);
+        get_si(sampler, 0x8072, &got_wrap_r);
+        CHECK(got_wrap_r == wrap_r, "glSamplerParameteriv/glGetSamplerParameteriv round-trip");
+        const float min_lod = -5.5f;
+        float got_min_lod = 0;
+        set_sf(sampler, 0x813A, &min_lod);
+        get_sf(sampler, 0x813A, &got_min_lod);
+        CHECK(got_min_lod == min_lod, "glSamplerParameterfv/glGetSamplerParameterfv round-trip");
+        const int compare_func = 0x0201;
+        int got_compare_func = 0;
+        set_sii(sampler, 0x884D, &compare_func);
+        get_sii(sampler, 0x884D, &got_compare_func);
+        CHECK(got_compare_func == compare_func,
+              "glSamplerParameterIiv/glGetSamplerParameterIiv round-trip");
+        const u32 wrap_s = 0x2901;
+        u32 got_wrap_s = 0;
+        set_su(sampler, 0x2802, &wrap_s);
+        get_su(sampler, 0x2802, &got_wrap_s);
+        CHECK(got_wrap_s == wrap_s,
+              "glSamplerParameterIuiv/glGetSamplerParameterIuiv round-trip");
+        const float border[4] = {0.1f, 0.2f, 0.3f, 0.4f};
+        float got_border[4] = {};
+        set_sf(sampler, 0x1004, border);
+        get_sf(sampler, 0x1004, got_border);
+        CHECK(memcmp(border, got_border, sizeof(border)) == 0,
+              "sampler border color preserves all four components");
+        del_s(1, &sampler);
+        CHECK(is_s(sampler) == 0, "glDeleteSamplers removes the object");
+      }
+
+      auto mk_program = (u32(TRT_GUEST_ABI*)(void))gpa("glCreateProgram");
+      auto del_program = (void(TRT_GUEST_ABI*)(u32))gpa("glDeleteProgram");
+      auto bind_indexed = (void(TRT_GUEST_ABI*)(u32, u32, u32, const char*))
+          gpa("glBindFragDataLocationIndexed");
+      auto bind_plain = (void(TRT_GUEST_ABI*)(u32, u32, const char*))
+          gpa("glBindFragDataLocation");
+      auto get_frag_index = (int(TRT_GUEST_ABI*)(u32, const char*))gpa("glGetFragDataIndex");
+      CHECK(mk_program && del_program && bind_indexed && bind_plain && get_frag_index,
+            "indexed fragment-data procs resolve");
+      if (mk_program && del_program && bind_indexed && bind_plain && get_frag_index) {
+        u32 program = mk_program();
+        bind_indexed(program, 2, 1, "fragColor");
+        CHECK(get_frag_index(program, "fragColor") == 1,
+              "glBindFragDataLocationIndexed stores the fragment index");
+        bind_plain(program, 3, "fragColor");
+        CHECK(get_frag_index(program, "fragColor") == 0 &&
+                  get_frag_index(program, "missing") == -1,
+              "plain and unknown fragment-data queries return distinct indices");
+        del_program(program);
+      }
+    }
 
     {
       auto render=(i32(TRT_GUEST_ABI*)(u32))gpa("glRenderMode");
@@ -557,6 +679,29 @@ int main(int argc, char** argv) {
     draw_el_i(4, 3, 0x1401u /*GL_UNSIGNED_BYTE*/, idx8, 5);
     CHECK(g_obs.last_indexed == 1 && g_obs.last_inst == 5 && g_obs.last_count == 3,
           "glDrawElementsInstanced + UBYTE->UINT conversion works");
+
+    {
+      auto packed_ui = (void(TRT_GUEST_ABI*)(u32, u32, u8, u32))gpa("glVertexAttribP4ui");
+      auto packed_uiv = (void(TRT_GUEST_ABI*)(u32, u32, u8, const u32*))gpa("glVertexAttribP4uiv");
+      CHECK(packed_ui && packed_uiv, "packed vertex-attrib procs resolve for state tests");
+      if (packed_ui && packed_uiv) {
+        const u32 reversed = 1023u | (512u << 10) | (3u << 30);
+        packed_ui(0, 0x8368, 1, reversed);
+        draw_el_i(4, 3, 0x1401u, idx8, 1);
+        CHECK(g_obs.constant_attrib == 0 &&
+                  std::fabs(g_obs.constant_value[0] - 1.0f) < 0.00001f &&
+                  std::fabs(g_obs.constant_value[1] - 512.0f / 1023.0f) < 0.00001f &&
+                  g_obs.constant_value[2] == 0.0f && g_obs.constant_value[3] == 1.0f,
+              "glVertexAttribP4ui unpacks normalized REV components into current state");
+        const u32 forward = (1u << 22) | (2u << 12) | (3u << 2) | 2u;
+        packed_uiv(0, 0x8036, 0, &forward);
+        draw_el_i(4, 3, 0x1401u, idx8, 1);
+        CHECK(g_obs.constant_attrib == 0 && g_obs.constant_value[0] == 1.0f &&
+                  g_obs.constant_value[1] == 2.0f && g_obs.constant_value[2] == 3.0f &&
+                  g_obs.constant_value[3] == 2.0f,
+              "glVertexAttribP4uiv unpacks unnormalized forward components");
+      }
+    }
 
     // Check gdi32!SwapBuffers triggers WGL hook
     int prev_swaps = g_obs.swaps;
@@ -986,14 +1131,14 @@ int main(int argc, char** argv) {
           CHECK(get_err() == 0, "glTexSubImage1D round-trip leaves no GL error");
         }
 
-        // Audit fix L26: GL_POLYGON_OFFSET_FILL (0x8037) is 0, GL_CONTEXT_FLAGS
-        // (0x821E) is 0 for a non-debug context.
+        // Audit fix L26: GL_POLYGON_OFFSET_FILL (0x8037) is 0 and the
+        // requested debug flag is visible through GL_CONTEXT_FLAGS (0x821E).
         {
           auto get_iv = (p_getiv)gpa("glGetIntegerv");
           int v8037 = -1, v821e = -1;
           if (get_iv) { get_iv(0x8037u, &v8037); get_iv(0x821Eu, &v821e); }
           CHECK(v8037 == 0, "glGetIntegerv(GL_POLYGON_OFFSET_FILL) == 0");
-          CHECK(v821e == 0, "glGetIntegerv(GL_CONTEXT_FLAGS) == 0 (non-debug)");
+          CHECK(v821e == 1, "glGetIntegerv(GL_CONTEXT_FLAGS) reports debug");
         }
 
         // Audit fix L27: multi-value getters return the full vector.

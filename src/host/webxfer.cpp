@@ -100,6 +100,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -141,6 +142,7 @@ static bool webxfer_throttle(std::atomic<long long>& last_ms,
                                          std::memory_order_relaxed);
 }
 static std::atomic<long long> s_http_accept_last_ms{0};
+static std::atomic<long long> s_http_accept_error_last_ms{0};
 static std::atomic<long long> s_http_worker_last_ms{0};
 static std::atomic<long long> s_http_status_last_ms{0};
 static std::atomic<long long> s_http_respond_last_ms{0};
@@ -379,6 +381,14 @@ void sock_close(sock_t s) {
   closesocket(s);
 #else
   close(s);
+#endif
+}
+
+int sock_last_error() {
+#ifdef _WIN32
+  return WSAGetLastError();
+#else
+  return errno;
 #endif
 }
 
@@ -4470,6 +4480,7 @@ inline void boost_current_thread() {
 }
 
 void listener_thread() {
+  log_line("webxfer: DIAG-listener-enter");
   // .237 FIX: the app server goes deaf during guest runs (both
   // games) -- the listener runs at normal priority and starves
   // while the guest spins at ~100% CPU (the watchdog shows the
@@ -4480,7 +4491,13 @@ void listener_thread() {
   // the cause is a lock (g_mu), not scheduling, and .238
   // investigates. Does NOT change /api/stop behavior.
   boost_current_thread();
+  log_line("webxfer: DIAG-listener-priority");
+  bool accept_announced = false;
   while (!g_stop) {
+    if (!accept_announced) {
+      log_line("webxfer: DIAG-accept-wait");
+      accept_announced = true;
+    }
     sock_t c = accept(g_listener, nullptr, nullptr);
     // .238 DIAG: prove the listener ACCEPTED during a guest run
     // (throttled) -- accept without a later WORKERSTART means
@@ -4493,6 +4510,12 @@ void listener_thread() {
       log_line(al);
     }
     if (c == kBadSock) {
+      const int accept_error = sock_last_error();
+      if (!g_stop && webxfer_throttle(s_http_accept_error_last_ms, 10000)) {
+        char el[128];
+        snprintf(el, sizeof(el), "webxfer: DIAG-accept-error error=%d", accept_error);
+        log_line(el);
+      }
       if (g_stop) break;
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
       continue;

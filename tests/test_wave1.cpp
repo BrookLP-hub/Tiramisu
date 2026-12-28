@@ -168,6 +168,8 @@ u64 TRT_GUEST_ABI guest_tls_worker(u64 param) {
   return 0;
 }
 
+u64 g_tls_foreign_slot_value = 0x43464f4e54494e55ull;
+
 std::atomic<bool> g_susp_spin{true};
 std::atomic<bool> g_susp_entered{false};
 u64 TRT_GUEST_ABI guest_spin_worker(u64 param) {
@@ -428,6 +430,21 @@ int main() {
     trt_CloseHandle((void*)(uintptr_t)w1.proceed_ev);
     trt_CloseHandle((void*)(uintptr_t)w2.ready_ev);
     trt_CloseHandle((void*)(uintptr_t)w2.proceed_ev);
+
+    const u32 foreign_init = 0x54534f46u;
+    u32 foreign_tls_idx = 0;
+    CHECK(trt_guest_tls_register((const u8*)&foreign_init, sizeof(foreign_init),
+                                 64, &foreign_tls_idx) == 0,
+          "trt_guest_tls_register registers foreign-slot teardown template");
+    bool foreign_worker_ran = false;
+    std::thread foreign_worker([&]() {
+      void** tls_arr = trt_guest_tls_array();
+      tls_arr[foreign_tls_idx] = &g_tls_foreign_slot_value;
+      foreign_worker_ran = true;
+    });
+    foreign_worker.join();
+    CHECK(foreign_worker_ran,
+          "Thread teardown does not free non-owned TLS slot values");
 
     // CREATE_SUSPENDED + GetThreadContext + SetThreadContext
     const u64 sth = trt_CreateThread(
