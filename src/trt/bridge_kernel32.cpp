@@ -10146,6 +10146,28 @@ void gap_trace_begin_launch(void) {
   g_failed_gpa_count = 0;
 }
 
+extern "C" void trt_gap_last_api(char* buf, size_t cap) {
+  if (!buf || !cap) return;
+  buf[0] = 0;
+  std::lock_guard<std::mutex> lock(g_gap_mu);
+  size_t pos = 0;
+  int shown = 0;
+  for (u32 count = 0; count < (u32)k_gap_ring_n && shown < 3; ++count) {
+    if (count >= g_gap_entries) break;
+    const auto index =
+        (g_gap_ring_head + k_gap_ring_n - 1 - count) % k_gap_ring_n;
+    const auto& item = g_gap_ring[index];
+    if (item.seq <= g_gap_launch_start) break;
+    const int n = snprintf(buf + pos, cap - pos, "%s%s x%u tid=%u",
+                           shown ? " | " : "",
+                           item.name ? item.name : "(null)", item.repeats,
+                           item.tid);
+    if (n < 0 || (size_t)n >= cap - pos) break;
+    pos += (size_t)n;
+    ++shown;
+  }
+}
+
 u32 gap_trace_launch_tail(trt_launch_api_entry* entries, u32 capacity, u64* calls) {
   std::lock_guard<std::mutex> lock(g_gap_mu);
   if (calls) *calls = g_gap_seq - g_gap_launch_start;
