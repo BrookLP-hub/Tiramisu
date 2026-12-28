@@ -4660,6 +4660,22 @@ struct tiramisu_host
         ws2u8(winrt::Windows::Storage::ApplicationData::Current()
                   .LocalFolder()
                   .Path());
+    // .320 FIX 108: a UWP app has no console, so the process CRT stdout/
+    // stderr handles are invalid and every guest (JVM) log write fails
+    // with EBADF(9) ("Could not flush log: stdout"). Point both streams
+    // at files inside the pull bucket so the guest's own logging is
+    // captured per session and reads succeed.
+    {
+      const std::string z_write = g_local_state + "\\drive_c\\_z_write";
+      CreateDirectoryA((g_local_state + "\\drive_c").c_str(), nullptr);
+      CreateDirectoryA(z_write.c_str(), nullptr);
+      if (freopen((z_write + "\\host-stdout.log").c_str(), "w", stdout))
+        longan::log_line("stdio: host stdout -> drive_c/_z_write/host-stdout.log");
+      if (freopen((z_write + "\\host-stderr.log").c_str(), "w", stderr))
+        longan::log_line("stdio: host stderr -> drive_c/_z_write/host-stderr.log");
+      setvbuf(stdout, nullptr, _IOLBF, 8192);
+      setvbuf(stderr, nullptr, _IONBF, 0);
+    }
     // Managed (FNA) games save under LocalState.
     trt_fna_set_storage_root(g_local_state.c_str());
     g_local_games_dir = g_local_state + "\\games";
