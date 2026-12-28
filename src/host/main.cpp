@@ -6892,6 +6892,17 @@ static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
     trt_core_log("veh: STATUS_GUARD_PAGE_VIOLATION -> continuing (guard page hit)");
     return EXCEPTION_CONTINUE_EXECUTION;
   }
+  if (code == STATUS_ACCESS_VIOLATION && ep->ContextRecord) {
+    const CONTEXT* ctx = ep->ContextRecord;
+    static std::atomic<bool> s_jvm_fault_dumped{false};
+    if (!s_jvm_fault_dumped.load(std::memory_order_relaxed) &&
+        (ctx->Rax == 9ull || ctx->Rbx == 9ull) &&
+        trt_jvm_diag_dump_fault(ctx->Rip, ctx->Rax, ctx->Rbx, ctx->Rcx,
+                                ctx->Rdx, ctx->Rbp, ctx->R14, ctx->R15,
+                                nullptr) == 1) {
+      s_jvm_fault_dumped.store(true, std::memory_order_relaxed);
+    }
+  }
   if (code == 0x406D1388 /* SetThreadName */ ||
       code == 0x000006BA /* RPC_S_SERVER_UNAVAILABLE */ ||
       code == 0x000006BE /* RPC_S_CALL_FAILED */ ||
