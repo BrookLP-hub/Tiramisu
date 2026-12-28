@@ -1669,16 +1669,44 @@ void* TRT_STDCALL trt_GetCurrentProcess(void) { return (void*)(uintptr_t)-1; }
 
 std::atomic<u64> g_qpc_site{0};
 std::atomic<u32> g_qpc_site_tid{0};
+std::atomic<bool> g_qpc_stack_busy{false};
+u64 g_qpc_stack_frames[6];
+static bool qpc_pc_in_image(u64 pc) {
+  const int image_count = trt_images_count();
+  for (int i = 0; i < image_count; ++i) {
+    const trt_image* img = trt_images_nth(i);
+    if (!img || !img->base) continue;
+    const u64 ib = (u64)(uintptr_t)img->base;
+    if (pc >= ib && pc < ib + img->size_of_image) return true;
+  }
+  return false;
+}
 int TRT_STDCALL trt_QueryPerformanceCounter(i64* out) {
   gap_trace_record("QueryPerformanceCounter");
   // .322 DIAG: a .82-run thread burned ~3.3M QPC calls/s. Sample the
   // hot caller's guest return address every ~1M calls so the
   // VIDEO-SAMPLE can name the spin loop's module and site.
+  // .323 DIAG: also capture the spinning thread's native stack
+  // (image PCs only) to name who drives the SDL delay loop.
   static std::atomic<u64> s_qpc_n{0};
   if ((s_qpc_n.fetch_add(1, std::memory_order_relaxed) & 0xFFFFFull) == 0) {
-    g_qpc_site.store((u64)(uintptr_t)__builtin_return_address(0),
-                     std::memory_order_relaxed);
+    const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
+    g_qpc_site.store(caller, std::memory_order_relaxed);
     g_qpc_site_tid.store(trt_GetCurrentThreadId(), std::memory_order_relaxed);
+    if (!g_qpc_stack_busy.exchange(true)) {
+      const u64* sp = (const u64*)__builtin_frame_address(0);
+      int n = 0;
+      for (int off = 0; off < 512 && n < 6; ++off) {
+        const u64 v = sp[off];
+        if (v <= 0x10000ull || v == caller || !qpc_pc_in_image(v)) continue;
+        bool dup = false;
+        for (int j = 0; j < n; ++j)
+          if (g_qpc_stack_frames[j] == v) { dup = true; break; }
+        if (!dup) g_qpc_stack_frames[n++] = v;
+      }
+      for (int j = n; j < 6; ++j) g_qpc_stack_frames[j] = 0;
+      g_qpc_stack_busy.store(false, std::memory_order_relaxed);
+    }
   }
   if (!out) return 0;
   *out = now_qpc_ticks();
@@ -10162,6 +10190,8 @@ extern "C" void trt_qpc_site(char* buf, size_t cap) {
   const u64 site = g_qpc_site.load(std::memory_order_relaxed);
   const u32 tid = g_qpc_site_tid.load(std::memory_order_relaxed);
   if (!site) { snprintf(buf, cap, "none"); return; }
+  size_t pos = 0;
+  bool named = false;
   const int image_count = trt_images_count();
   for (int i = 0; i < image_count; ++i) {
     const trt_image* img = trt_images_nth(i);
@@ -10169,13 +10199,35 @@ extern "C" void trt_qpc_site(char* buf, size_t cap) {
     if (!img || !img->base || !img_name || !img_name[0]) continue;
     const u64 ib = (u64)(uintptr_t)img->base;
     if (site >= ib && site < ib + img->size_of_image) {
-      snprintf(buf, cap, "tid=%u %s+0x%llx", tid, img_name,
-               (unsigned long long)(site - ib));
-      return;
+      pos = (size_t)snprintf(buf, cap, "tid=%u %s+0x%llx", tid, img_name,
+                             (unsigned long long)(site - ib));
+      named = true;
+      break;
     }
   }
-  snprintf(buf, cap, "tid=%u off-image:%llx", tid,
-           (unsigned long long)site);
+  if (!named)
+    pos = (size_t)snprintf(buf, cap, "tid=%u off-image:%llx", tid,
+                           (unsigned long long)site);
+  for (int i = 0; i < 6; ++i) {
+    const u64 frame = g_qpc_stack_frames[i];
+    if (!frame || pos >= cap) break;
+    bool frame_named = false;
+    for (int img_i = 0; img_i < image_count; ++img_i) {
+      const trt_image* img = trt_images_nth(img_i);
+      const char* img_name = trt_images_nth_name(img_i);
+      if (!img || !img->base || !img_name || !img_name[0]) continue;
+      const u64 ib = (u64)(uintptr_t)img->base;
+      if (frame >= ib && frame < ib + img->size_of_image) {
+        pos += (size_t)snprintf(buf + pos, cap - pos, " <- %s+0x%llx",
+                                img_name, (unsigned long long)(frame - ib));
+        frame_named = true;
+        break;
+      }
+    }
+    if (!frame_named)
+      pos += (size_t)snprintf(buf + pos, cap - pos, " <- %llx",
+                              (unsigned long long)frame);
+  }
 }
 
 extern "C" void trt_gap_last_api(char* buf, size_t cap) {

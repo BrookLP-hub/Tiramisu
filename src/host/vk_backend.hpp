@@ -2389,7 +2389,7 @@ extern "C" void trt_video_sample_log() {
         s_prev_devrem = devrem;
         char lastapi[256] = "";
         trt_gap_last_api(lastapi, sizeof(lastapi));
-        char qpcsite[128] = "";
+        char qpcsite[512] = "";
         trt_qpc_site(qpcsite, sizeof(qpcsite));
         char vb[2560];  // .321 DIAG: +lastapi=
         snprintf(vb, sizeof(vb),
