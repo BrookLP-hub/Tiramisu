@@ -45,6 +45,7 @@ extern "C" u64 trt_vk_biggest_alloc_bytes(void);
 // (bridge_ntdll.cpp) -- VIDEO-SAMPLE ntalloc_calls=/ntalloc_mb=.
 extern "C" u64 trt_ntalloc_calls(void);
 extern "C" void trt_gap_last_api(char* buf, size_t cap);
+extern "C" void trt_qpc_site(char* buf, size_t cap);
 extern "C" u64 trt_ntalloc_bytes(void);
 extern "C" u64 trt_vk_hostvec_live_bytes(void);
 extern "C" u64 trt_video_app_mem_mb(void);
@@ -2388,9 +2389,11 @@ extern "C" void trt_video_sample_log() {
         s_prev_devrem = devrem;
         char lastapi[256] = "";
         trt_gap_last_api(lastapi, sizeof(lastapi));
+        char qpcsite[128] = "";
+        trt_qpc_site(qpcsite, sizeof(qpcsite));
         char vb[2560];  // .321 DIAG: +lastapi=
         snprintf(vb, sizeof(vb),
-                 "[vk_backend] VIDEO-SAMPLE #%u local budget=%lluMB usage=%lluMB avail=%lluMB resv=%lluMB nonlocal budget=%lldMB usage=%lldMB avail=%lldMB resv=%lldMB jump=%+lldMB tex_live=%lluMB tex_created=%lluMB tex_n=%llu buf_live=%lluMB ds=%lluMB swap=%lluMB appmem=%lluMB dappmem=%+lldMB vkalloc=%lluMB vkalloc_n=%llu vkimg_n=%llu vkimg_est=%lluMB presents=%llu calls=%llu dtex_n=%+lld dtex=%+lldMB dvkalloc=%+lldMB dvkimg=%+lld dpres=%+lld dcalls=%+lld hostvec=%lluMB shadow=%lluMB ledger=%lluMB appresid=%+lldMB heap=%lluMB heap_part=%u priv=%lluMB img=%lluMB map=%lluMB apres_other=%+lldMB privtop1=0x%llx:%lluMB privtop2=0x%llx:%lluMB privtop3=0x%llx:%lluMB ntalloc_calls=%llu ntalloc_mb=%llu privn=%u privb0=%u privb1=%u privb2=%u privb3=%u d3d11=%s dtex2d=%+lld dupd=%+lld dpres=%+lld ddraw=%+lld dstate=%+lld dflush=%+lld devrem=0x%08x lastd3d11=%s %llums lastapi=%s",
+                 "[vk_backend] VIDEO-SAMPLE #%u local budget=%lluMB usage=%lluMB avail=%lluMB resv=%lluMB nonlocal budget=%lldMB usage=%lldMB avail=%lldMB resv=%lldMB jump=%+lldMB tex_live=%lluMB tex_created=%lluMB tex_n=%llu buf_live=%lluMB ds=%lluMB swap=%lluMB appmem=%lluMB dappmem=%+lldMB vkalloc=%lluMB vkalloc_n=%llu vkimg_n=%llu vkimg_est=%lluMB presents=%llu calls=%llu dtex_n=%+lld dtex=%+lldMB dvkalloc=%+lldMB dvkimg=%+lld dpres=%+lld dcalls=%+lld hostvec=%lluMB shadow=%lluMB ledger=%lluMB appresid=%+lldMB heap=%lluMB heap_part=%u priv=%lluMB img=%lluMB map=%lluMB apres_other=%+lldMB privtop1=0x%llx:%lluMB privtop2=0x%llx:%lluMB privtop3=0x%llx:%lluMB ntalloc_calls=%llu ntalloc_mb=%llu privn=%u privb0=%u privb1=%u privb2=%u privb3=%u d3d11=%s dtex2d=%+lld dupd=%+lld dpres=%+lld ddraw=%+lld dstate=%+lld dflush=%+lld devrem=0x%08x lastd3d11=%s %llums lastapi=%s qpcspin=%s",
                  s_sample_n,
                  (unsigned long long)(vmi.Budget >> 20),
                  cur_local_mb,
@@ -2420,7 +2423,8 @@ extern "C" void trt_video_sample_log() {
                  priv_n, priv_bk[0], priv_bk[1], priv_bk[2],
                  priv_bk[3], d3d_line, dtex2d_c, dupd_c, dpres_c,
                  ddraw_c, dstate_c, dflush_c, devrem,
-                 last_name ? last_name : "none", last_age_ms, lastapi);
+                 last_name ? last_name : "none", last_age_ms, lastapi,
+                 qpcsite);
         trt_core_log(vb);
         // .223 DIAG: VIDEO-BIGJUMP -- on jumps >= 500MB name
         // the largest single allocations alive: if the top

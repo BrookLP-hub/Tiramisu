@@ -1667,8 +1667,19 @@ u64 TRT_STDCALL trt_GetTickCount64(void) {
 u32 TRT_STDCALL trt_GetTickCount(void) { return (u32)trt_GetTickCount64(); }
 void* TRT_STDCALL trt_GetCurrentProcess(void) { return (void*)(uintptr_t)-1; }
 
+std::atomic<u64> g_qpc_site{0};
+std::atomic<u32> g_qpc_site_tid{0};
 int TRT_STDCALL trt_QueryPerformanceCounter(i64* out) {
   gap_trace_record("QueryPerformanceCounter");
+  // .322 DIAG: a .82-run thread burned ~3.3M QPC calls/s. Sample the
+  // hot caller's guest return address every ~1M calls so the
+  // VIDEO-SAMPLE can name the spin loop's module and site.
+  static std::atomic<u64> s_qpc_n{0};
+  if ((s_qpc_n.fetch_add(1, std::memory_order_relaxed) & 0xFFFFFull) == 0) {
+    g_qpc_site.store((u64)(uintptr_t)__builtin_return_address(0),
+                     std::memory_order_relaxed);
+    g_qpc_site_tid.store(trt_GetCurrentThreadId(), std::memory_order_relaxed);
+  }
   if (!out) return 0;
   *out = now_qpc_ticks();
   return 1;
@@ -10144,6 +10155,27 @@ void gap_trace_begin_launch(void) {
   g_gap_launch_start = g_gap_seq;
   g_failed_gpa_head = 0;
   g_failed_gpa_count = 0;
+}
+
+extern "C" void trt_qpc_site(char* buf, size_t cap) {
+  if (!buf || !cap) return;
+  const u64 site = g_qpc_site.load(std::memory_order_relaxed);
+  const u32 tid = g_qpc_site_tid.load(std::memory_order_relaxed);
+  if (!site) { snprintf(buf, cap, "none"); return; }
+  const int image_count = trt_images_count();
+  for (int i = 0; i < image_count; ++i) {
+    const trt_image* img = trt_images_nth(i);
+    const char* img_name = trt_images_nth_name(i);
+    if (!img || !img->base || !img_name || !img_name[0]) continue;
+    const u64 ib = (u64)(uintptr_t)img->base;
+    if (site >= ib && site < ib + img->size_of_image) {
+      snprintf(buf, cap, "tid=%u %s+0x%llx", tid, img_name,
+               (unsigned long long)(site - ib));
+      return;
+    }
+  }
+  snprintf(buf, cap, "tid=%u off-image:%llx", tid,
+           (unsigned long long)site);
 }
 
 extern "C" void trt_gap_last_api(char* buf, size_t cap) {
