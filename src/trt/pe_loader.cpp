@@ -105,6 +105,7 @@ constexpr u64 kDiagJvmSize = 0xf2c000ull;
 constexpr u64 kDiagJvmEntry = 0xa7f800ull;
 constexpr u64 kDiagRmtFaultRva = 0x80c4a0ull;
 constexpr u64 kDiagDictionaryFaultRva = 0x37e0e1ull;
+constexpr u64 kDiagDictionaryFaultRva2 = 0x3c4806ull;
 constexpr size_t kDiagInflightSize = 128;
 constexpr size_t kDiagStackMaxBytes = 4096;
 constexpr size_t kDiagStackChunkWords = 32;
@@ -507,6 +508,36 @@ void diag_reset_internal() {
 
 int diag_quarantine_scan();
 
+void diag_quarantine_insert_locked(void* ptr, u64 alloc_caller, u64 alloc_seq,
+                                   u32 alloc_tid, u64 size) {
+  DiagQuarantineEntry& slot = g_diag_quarantine[g_diag_quarantine_next];
+  if (slot.used && slot.ptr) {
+    g_diag_quarantine_bytes -= slot.size;
+    g_diag_free(slot.ptr);
+  }
+  slot.ptr = ptr;
+  slot.canary[0] = *(const u64*)ptr;
+  slot.canary[1] = size > 8 ? *((const u64*)ptr + 1) : 0;
+  slot.alloc_caller = alloc_caller;
+  slot.alloc_seq = alloc_seq;
+  slot.size = size;
+  slot.quar_seq = ++g_diag_quarantine_seq;
+  slot.alloc_tid = alloc_tid;
+  slot.full_word = size > 8;
+  slot.used = true;
+  g_diag_quarantine_bytes += size;
+  g_diag_quarantine_next =
+      (g_diag_quarantine_next + 1) % kDiagQuarantineSize;
+  static std::atomic<bool> quar_noted{false};
+  if (!quar_noted.exchange(true)) {
+    char qline[160];
+    snprintf(qline, sizeof(qline),
+             "jvm-diag: quarantine armed (%llu bytes held)",
+             (unsigned long long)g_diag_quarantine_bytes);
+    trt_core_log(qline);
+  }
+}
+
 void* TRT_GUEST_ABI diag_malloc_wrapper(size_t size) {
   const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
   const u32 tid = trt_GetCurrentThreadId();
@@ -518,7 +549,7 @@ void* TRT_GUEST_ABI diag_malloc_wrapper(size_t size) {
   void* result = g_diag_malloc(size);
   diag_inflight_end(&guard);
   if (result) diag_mark_allocated(result, caller, tid, size ? size : 1);
-  if ((g_diag_scan_tick.fetch_add(1, std::memory_order_relaxed) & 255) == 0)
+  if ((g_diag_scan_tick.fetch_add(1, std::memory_order_relaxed) & 63) == 0)
     diag_quarantine_scan();
   return result;
 }
@@ -563,32 +594,8 @@ void TRT_GUEST_ABI diag_free_wrapper(void* ptr) {
                             g_diag_quarantine_bytes + size <=
                                 kDiagQuarantineMaxBytes;
     if (quarantine) {
-      DiagQuarantineEntry& slot = g_diag_quarantine[g_diag_quarantine_next];
-      if (slot.used && slot.ptr) {
-        g_diag_quarantine_bytes -= slot.size;
-        g_diag_free(slot.ptr);
-      }
-      slot.ptr = ptr;
-      slot.canary[0] = *(const u64*)ptr;
-      slot.canary[1] = size > 8 ? *((const u64*)ptr + 1) : 0;
-      slot.alloc_caller = alloc_caller;
-      slot.alloc_seq = alloc_seq;
-      slot.size = size;
-      slot.quar_seq = ++g_diag_quarantine_seq;
-      slot.alloc_tid = alloc_tid;
-      slot.full_word = size > 8;
-      slot.used = true;
-      g_diag_quarantine_bytes += size;
-      g_diag_quarantine_next =
-          (g_diag_quarantine_next + 1) % kDiagQuarantineSize;
-      static std::atomic<bool> quar_noted{false};
-      if (!quar_noted.exchange(true)) {
-        char qline[160];
-        snprintf(qline, sizeof(qline),
-                 "jvm-diag: quarantine armed (%llu bytes held)",
-                 (unsigned long long)g_diag_quarantine_bytes);
-        trt_core_log(qline);
-      }
+      diag_quarantine_insert_locked(ptr, alloc_caller, alloc_seq, alloc_tid,
+                                    size);
       return;
     }
   }
@@ -599,8 +606,28 @@ void* TRT_GUEST_ABI diag_realloc_wrapper(void* ptr, size_t size) {
   const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
   DiagReallocGuard guard;
   diag_realloc_begin(ptr, caller, trt_GetCurrentThreadId(), &guard);
-  void* result = g_diag_realloc(ptr, size);
+  bool emulated = false;
+  void* result = nullptr;
+  if (ptr && size && guard.active && guard.entry.size &&
+      guard.entry.size <= kDiagQuarantineMaxSize &&
+      g_diag_quarantine_enabled.load(std::memory_order_relaxed) &&
+      g_diag_quarantine_bytes + guard.entry.size <=
+          kDiagQuarantineMaxBytes) {
+    result = g_diag_malloc(size);
+    if (result) {
+      const u64 copy = guard.entry.size < (u64)size ? guard.entry.size : (u64)size;
+      memcpy(result, ptr, (size_t)copy);
+      emulated = true;
+    }
+  }
+  if (!emulated) result = g_diag_realloc(ptr, size);
   diag_realloc_end(ptr, result, size, &guard);
+  if (emulated) {
+    std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+    diag_quarantine_insert_locked(ptr, guard.entry.alloc_caller,
+                                  guard.entry.alloc_seq, guard.entry.alloc_tid,
+                                  guard.entry.size);
+  }
   return result;
 }
 
@@ -853,7 +880,9 @@ extern "C" int trt_jvm_diag_dump_fault(u64 pc, u64 rax, u64 rbx, u64 rcx,
     if (pc < base || pc >= base + image->size_of_image) continue;
     const u64 rva = pc - base;
     rmt_fault = rva == kDiagRmtFaultRva && rbx == 9;
-    dictionary_fault = rva == kDiagDictionaryFaultRva && rax == 9;
+    dictionary_fault =
+        (rva == kDiagDictionaryFaultRva || rva == kDiagDictionaryFaultRva2) &&
+        rax == 9;
     if (rmt_fault || dictionary_fault) {
       target = image;
       break;
