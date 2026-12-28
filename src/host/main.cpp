@@ -6919,8 +6919,30 @@ static LONG WINAPI startup_veh_filter(EXCEPTION_POINTERS* ep) {
       s_jvm_fault_dumped.store(true, std::memory_order_relaxed);
     }
   }
-  if (code == 0x406D1388 /* SetThreadName */ ||
-      code == 0x000006BA /* RPC_S_SERVER_UNAVAILABLE */ ||
+  if (code == 0x406D1388 /* SetThreadName */ &&
+      ep->ExceptionRecord && ep->ExceptionRecord->NumberParameters >= 2) {
+    // .325 DIAG: capture the thread name so PARKED/spin lines can name
+    // the waiter; the exception is raised on the thread being named.
+    const char* name =
+        (const char*)(uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
+    if (name && name[0]) {
+      MEMORY_BASIC_INFORMATION nmbi{};
+      if (VirtualQuery(name, &nmbi, sizeof(nmbi)) &&
+          nmbi.State == MEM_COMMIT &&
+          (nmbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) == 0) {
+        char buf[40];
+        size_t n = 0;
+        for (; n < sizeof(buf) - 1 && name[n]; ++n) {
+          if ((u8)name[n] < 0x20 || (u8)name[n] > 0x7e) break;
+          buf[n] = name[n];
+        }
+        buf[n] = 0;
+        if (n) trt_thread_note_name(trt_GetCurrentThreadId(), buf);
+      }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+  }
+  if (code == 0x000006BA /* RPC_S_SERVER_UNAVAILABLE */ ||
       code == 0x000006BE /* RPC_S_CALL_FAILED */ ||
       code == 0x80000003 /* STATUS_BREAKPOINT */) {
     return EXCEPTION_CONTINUE_SEARCH;

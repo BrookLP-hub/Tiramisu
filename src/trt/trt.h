@@ -119,6 +119,8 @@ int trt_jvm_diag_dump_fault(u64 pc, u64 rax, u64 rbx, u64 rcx, u64 rdx,
                             u64 rbp, u64 r14, u64 r15,
                             void (*log)(const char* line));
 void trt_jvm_diag_set_quarantine(int enable);
+void trt_thread_note_name(u32 tid, const char* name);
+int trt_thread_get_name(u32 tid, char* out, size_t cap);
 int trt_jvm_diag_quarantine_scan(void);
 #ifdef __cplusplus
 }

@@ -1670,7 +1670,7 @@ void* TRT_STDCALL trt_GetCurrentProcess(void) { return (void*)(uintptr_t)-1; }
 std::atomic<u64> g_qpc_site{0};
 std::atomic<u32> g_qpc_site_tid{0};
 std::atomic<bool> g_qpc_stack_busy{false};
-u64 g_qpc_stack_frames[6];
+u64 g_qpc_stack_frames[12];
 static bool qpc_pc_in_image(u64 pc) {
   const int image_count = trt_images_count();
   for (int i = 0; i < image_count; ++i) {
@@ -1696,7 +1696,7 @@ int TRT_STDCALL trt_QueryPerformanceCounter(i64* out) {
     if (!g_qpc_stack_busy.exchange(true)) {
       const u64* sp = (const u64*)__builtin_frame_address(0);
       int n = 0;
-      for (int off = 0; off < 512 && n < 6; ++off) {
+      for (int off = 0; off < 1024 && n < 12; ++off) {
         const u64 v = sp[off];
         if (v <= 0x10000ull || v == caller || !qpc_pc_in_image(v)) continue;
         bool dup = false;
@@ -1704,7 +1704,7 @@ int TRT_STDCALL trt_QueryPerformanceCounter(i64* out) {
           if (g_qpc_stack_frames[j] == v) { dup = true; break; }
         if (!dup) g_qpc_stack_frames[n++] = v;
       }
-      for (int j = n; j < 6; ++j) g_qpc_stack_frames[j] = 0;
+      for (int j = n; j < 12; ++j) g_qpc_stack_frames[j] = 0;
       g_qpc_stack_busy.store(false, std::memory_order_relaxed);
     }
   }
@@ -10208,7 +10208,12 @@ extern "C" void trt_qpc_site(char* buf, size_t cap) {
   if (!named)
     pos = (size_t)snprintf(buf, cap, "tid=%u off-image:%llx", tid,
                            (unsigned long long)site);
-  for (int i = 0; i < 6; ++i) {
+  char qpc_name[48] = "";
+  if (!trt_thread_get_name(tid, qpc_name, sizeof(qpc_name)))
+    snprintf(qpc_name, sizeof(qpc_name), "(anon)");
+  if (pos < cap)
+    pos += (size_t)snprintf(buf + pos, cap - pos, " name=%s", qpc_name);
+  for (int i = 0; i < 12; ++i) {
     const u64 frame = g_qpc_stack_frames[i];
     if (!frame || pos >= cap) break;
     bool frame_named = false;

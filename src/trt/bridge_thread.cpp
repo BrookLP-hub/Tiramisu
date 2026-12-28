@@ -263,6 +263,41 @@ struct parked_wait {
   u64 wait_retaddr = 0;
 };
 static parked_wait g_parked_waits[32];
+
+// .325 DIAG: tid -> thread name (SetThreadName exception / SetThreadDescription)
+struct thread_name_entry { u32 tid; char name[40]; };
+static thread_name_entry g_thread_names[128];
+static std::mutex g_thread_names_mu;
+static size_t g_thread_names_next = 0;
+
+extern "C" void trt_thread_note_name(u32 tid, const char* name) {
+  if (!tid || !name || !name[0]) return;
+  std::lock_guard<std::mutex> lk(g_thread_names_mu);
+  for (thread_name_entry& e : g_thread_names) {
+    if (e.tid == tid) {
+      snprintf(e.name, sizeof(e.name), "%s", name);
+      return;
+    }
+  }
+  thread_name_entry& e = g_thread_names[g_thread_names_next];
+  g_thread_names_next = (g_thread_names_next + 1) % 128;
+  e.tid = tid;
+  snprintf(e.name, sizeof(e.name), "%s", name);
+}
+
+extern "C" int trt_thread_get_name(u32 tid, char* out, size_t cap) {
+  if (!out || !cap) return 0;
+  out[0] = 0;
+  if (!tid) return 0;
+  std::lock_guard<std::mutex> lk(g_thread_names_mu);
+  for (const thread_name_entry& e : g_thread_names) {
+    if (e.tid == tid && e.name[0]) {
+      snprintf(out, cap, "%s", e.name);
+      return 1;
+    }
+  }
+  return 0;
+}
 static u64 park_now_ms() {
   return (u64)std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -2579,10 +2614,31 @@ u64 TRT_STDCALL trt_CreateThread(void* attrs, void* stack_size, void* routine,
   {
     // thread provenance: pairs with the CS-stall probe's owner_tid so a
     // wedge can be traced back to the routine that created the owner.
-    char tline[224];
+    // .325 DIAG: resolve the routine to module+RVA and name the creator,
+    // so an SDL/JVM worker thread is attributable without symbols.
+    char site[96] = "";
+    {
+      const int image_count = trt_images_count();
+      const u64 ra = (u64)(uintptr_t)routine;
+      for (int i = 0; i < image_count; ++i) {
+        const trt_image* img = trt_images_nth(i);
+        const char* img_name = trt_images_nth_name(i);
+        if (!img || !img->base || !img_name || !img_name[0]) continue;
+        const u64 ib = (u64)(uintptr_t)img->base;
+        if (ra >= ib && ra < ib + img->size_of_image) {
+          snprintf(site, sizeof(site), " start=%s+0x%llx", img_name,
+                   (unsigned long long)(ra - ib));
+          break;
+        }
+      }
+      if (!site[0])
+        snprintf(site, sizeof(site), " start=off-image:%llx",
+                 (unsigned long long)ra);
+    }
+    char tline[256];
     snprintf(tline, sizeof(tline),
-             "thread: CreateThread tid=%u routine=%p param=%p flags=0x%x stack=%llu ms=%llu",
-             child_tid, routine, param, flags,
+             "thread: CreateThread tid=%u creator=%u%s param=%p flags=0x%x stack=%llu ms=%llu",
+             child_tid, trt_GetCurrentThreadId(), site, param, flags,
              (unsigned long long)(uintptr_t)stack_size,
              (unsigned long long)trt_GetTickCount64());
     trt_core_log(tline);
@@ -3900,7 +3956,11 @@ extern "C" void trt_sync_parked_log(void) {
     const sync_object* o = object_for_locked(g_parked_waits[i].handle);
     char pl[256];
     const u64 wra = g_parked_waits[i].wait_retaddr;
-    char wait_site[96] = "";
+    char thread_name[48] = "";
+    if (!trt_thread_get_name(g_parked_waits[i].tid, thread_name,
+                             sizeof(thread_name)))
+      snprintf(thread_name, sizeof(thread_name), "(anon)");
+    char wait_site[160] = "";
     {
       const int image_count = trt_images_count();
       for (int img_i = 0; img_i < image_count; ++img_i) {
@@ -3922,8 +3982,8 @@ extern "C" void trt_sync_parked_log(void) {
              // .235 DIAG: creator_tid -- who created the event the parked
              // thread waits on (Sekiro: who created the workers'
              // never-set events 25b00042f/35b00042f/25b000438).
-             "sync: PARKED tid=%u handle=%llx kind=%u handles=%u parked_ms=%llu lastset=%u sets=%llu creator=%u%s",
-             g_parked_waits[i].tid,
+             "sync: PARKED tid=%u name=%s handle=%llx kind=%u handles=%u parked_ms=%llu lastset=%u sets=%llu creator=%u%s",
+             g_parked_waits[i].tid, thread_name,
              (unsigned long long)g_parked_waits[i].handle,
              g_parked_waits[i].kind, g_parked_waits[i].handle_count,
              (unsigned long long)(park_now_ms() - g_parked_waits[i].since_ms),
