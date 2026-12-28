@@ -1,0 +1,949 @@
+ 0001:003a3040       trt_AddConditionalAce      00000001803a4040     src_trt_bridge_reg.4110927087.obj
+ 0001:003a30c0       trt_bridge_register_registry 00000001803a40c0     src_trt_bridge_reg.4110927087.obj
+ 0001:003a4450       ??$emplace@AEB_K@?$_Hash@V?$_Uset_traits@_KV?$_Uhash_compare@_KU?$hash@_K@std@@U?$equal_to@_K@2@@std@@V?$allocator@_K@2@$0A@@std@@@std@@QEA
+ 0001:003a4760       ??$_Erase@_K@?$_Hash@V?$_Uset_traits@_KV?$_Uhash_compare@_KU?$hash@_K@std@@U?$equal_to@_K@2@@std@@V?$allocator@_K@2@$0A@@std@@@std@@AEAA_KA
+ 0001:003a4ce0       trt_mem_close_handle       00000001803a5ce0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a4f10       trt_CreateFileMappingW     00000001803a5f10     src_trt_bridge_mem.3857171691.obj
+ 0001:003a5640       trt_CreateFileMappingA     00000001803a6640     src_trt_bridge_mem.3857171691.obj
+ 0001:003a5da0       trt_CreateFileMappingNumaW 00000001803a6da0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a5db0       trt_OpenFileMappingW       00000001803a6db0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a6190       trt_OpenFileMappingA       00000001803a7190     src_trt_bridge_mem.3857171691.obj
+ 0001:003a6350       trt_MapViewOfFileEx        00000001803a7350     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7430       trt_MapViewOfFile          00000001803a8430     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7450       trt_FlushViewOfFile        00000001803a8450     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7680       trt_UnmapViewOfFile        00000001803a8680     src_trt_bridge_mem.3857171691.obj
+ 0001:003a79d0       trt_VirtualProtect         00000001803a89d0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7c50       trt_VirtualProtectEx       00000001803a8c50     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7ca0       trt_VirtualAllocEx         00000001803a8ca0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7ca0       trt_VirtualAlloc2          00000001803a8ca0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7ca0       trt_VirtualAlloc2FromApp   00000001803a8ca0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7cf0       trt_VirtualFreeEx          00000001803a8cf0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7d30       trt_VirtualQueryEx         00000001803a8d30     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7d70       trt_bridge_register_memory 00000001803a8d70     src_trt_bridge_mem.3857171691.obj
+ 0001:003a8840       trt_iocp_notify_io         00000001803a9840     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8be0       ??1?$lock_guard@Vmutex@std@@@std@@QEAA@XZ 00000001803a9be0     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8bf0       trt_publish_overlapped_result 00000001803a9bf0     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8c80       trt_queue_io_apc           00000001803a9c80     src_trt_bridge_thread.1548652531.obj
+ 0001:003a9510       trt_QueueUserAPC           00000001803aa510     src_trt_bridge_thread.1548652531.obj
+ 0001:003a96a0       trt_QueueUserAPC2          00000001803aa6a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003a96b0       trt_CreateThread           00000001803aa6b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aa5e0       trt_ExitThread             00000001803ab5e0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aaa20       trt_TerminateThread        00000001803aba20     src_trt_bridge_thread.1548652531.obj
+ 0001:003aaba0       trt_sync_reset_launch_stats 00000001803abba0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aacb0       trt_sync_get_launch_stats  00000001803abcb0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aacf0       trt_set_guest_worker_fault_reporter 00000001803abcf0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aad00       trt_WaitForSingleObject    00000001803abd00     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac380       d3d11_note_last            00000001803ad380     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac3a0       d3d11_last_call            00000001803ad3a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003acbf0       trt_sync_parked_log        00000001803adbf0     src_trt_bridge_thread.1548652531.obj
+ 0001:003ad040       trt_sync_parked_count      00000001803ae040     src_trt_bridge_thread.1548652531.obj
+ 0001:003ad290       trt_sync_thread_count      00000001803ae290     src_trt_bridge_thread.1548652531.obj
+ 0001:003ad340       trt_WaitForSingleObjectEx  00000001803ae340     src_trt_bridge_thread.1548652531.obj
+ 0001:003ad350       trt_WaitForMultipleObjects 00000001803ae350     src_trt_bridge_thread.1548652531.obj
+ 0001:003adf40       trt_WaitForMultipleObjectsEx 00000001803aef40     src_trt_bridge_thread.1548652531.obj
+ 0001:003adf60       trt_SleepEx                00000001803aef60     src_trt_bridge_thread.1548652531.obj
+ 0001:003ae670       trt_SwitchToThread         00000001803af670     src_trt_bridge_thread.1548652531.obj
+ 0001:003ae690       trt_GetExitCodeThread      00000001803af690     src_trt_bridge_thread.1548652531.obj
+ 0001:003ae780       trt_GetCurrentThread       00000001803af780     src_trt_bridge_thread.1548652531.obj
+ 0001:003ae790       trt_GetThreadId            00000001803af790     src_trt_bridge_thread.1548652531.obj
+ 0001:003ae880       trt_thread_handle_for_current 00000001803af880     src_trt_bridge_thread.1548652531.obj
+ 0001:003aeab0       trt_retain_sync_handle     00000001803afab0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aeb70       trt_ResumeThread           00000001803afb70     src_trt_bridge_thread.1548652531.obj
+ 0001:003aecd0       trt_SuspendThread          00000001803afcd0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aee70       trt_GetThreadContext       00000001803afe70     src_trt_bridge_thread.1548652531.obj
+ 0001:003aef90       trt_SetThreadContext       00000001803aff90     src_trt_bridge_thread.1548652531.obj
+ 0001:003af120       trt_OpenThread             00000001803b0120     src_trt_bridge_thread.1548652531.obj
+ 0001:003af230       trt_SetThreadPriority      00000001803b0230     src_trt_bridge_thread.1548652531.obj
+ 0001:003af320       trt_GetThreadPriority      00000001803b0320     src_trt_bridge_thread.1548652531.obj
+ 0001:003af400       trt_CreateEventW           00000001803b0400     src_trt_bridge_thread.1548652531.obj
+ 0001:003afcc0       trt_CreateEventA           00000001803b0cc0     src_trt_bridge_thread.1548652531.obj
+ 0001:003afe50       trt_OpenEventW             00000001803b0e50     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0190       trt_OpenEventA             00000001803b1190     src_trt_bridge_thread.1548652531.obj
+ 0001:003b02f0       trt_SetEvent               00000001803b12f0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0600       trt_ResetEvent             00000001803b1600     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0720       trt_PulseEvent             00000001803b1720     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0850       trt_CreateMutexW           00000001803b1850     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0b90       trt_CreateMutexA           00000001803b1b90     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0d20       trt_OpenMutexW             00000001803b1d20     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1060       trt_OpenMutexA             00000001803b2060     src_trt_bridge_thread.1548652531.obj
+ 0001:003b11c0       trt_ReleaseMutex           00000001803b21c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1340       trt_sync_census_log        00000001803b2340     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1c40       trt_CreateSemaphoreW       00000001803b2c40     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1fb0       trt_CreateSemaphoreA       00000001803b2fb0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2140       trt_OpenSemaphoreW         00000001803b3140     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2480       trt_OpenSemaphoreA         00000001803b3480     src_trt_bridge_thread.1548652531.obj
+ 0001:003b25e0       trt_ReleaseSemaphore       00000001803b35e0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2760       trt_set_guest_ptr_bits     00000001803b3760     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2770       trt_cs_size_for_guest      00000001803b3770     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2790       trt_cs_init_layout         00000001803b3790     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2880       trt_InitializeCriticalSection 00000001803b3880     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2980       trt_InitializeCriticalSectionAndSpinCount2 00000001803b3980     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2a70       trt_TryEnterCriticalSection 00000001803b3a70     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2b20       trt_EnterCriticalSection   00000001803b3b20     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2f90       trt_LeaveCriticalSection   00000001803b3f90     src_trt_bridge_thread.1548652531.obj
+ 0001:003b3020       trt_QueueUserWorkItem      00000001803b4020     src_trt_bridge_thread.1548652531.obj
+ 0001:003b3170       trt_CreateIoCompletionPort 00000001803b4170     src_trt_bridge_thread.1548652531.obj
+ 0001:003b3370       trt_PostQueuedCompletionStatus 00000001803b4370     src_trt_bridge_thread.1548652531.obj
+ 0001:003b34c0       trt_GetQueuedCompletionStatus 00000001803b44c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b3bc0       trt_GetQueuedCompletionStatusEx 00000001803b4bc0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b42b0       trt_GetOverlappedResultEx  00000001803b52b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b47a0       trt_GetOverlappedResult    00000001803b57a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b47d0       trt_TlsAlloc               00000001803b57d0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4800       trt_TlsGetValue            00000001803b5800     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4830       trt_TlsSetValue            00000001803b5830     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4860       trt_TlsFree                00000001803b5860     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4890       trt_sync_close             00000001803b5890     src_trt_bridge_thread.1548652531.obj
+ 0001:003b49d0       init_host_fiber_procs      00000001803b59d0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4ae0       win_fiber_entry            00000001803b5ae0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4bb0       trt_ConvertThreadToFiberEx 00000001803b5bb0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4c70       trt_ConvertThreadToFiber   00000001803b5c70     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4d30       trt_ConvertFiberToThread   00000001803b5d30     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4db0       trt_CreateFiberEx          00000001803b5db0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4e80       trt_CreateFiber            00000001803b5e80     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4f40       trt_DeleteFiber            00000001803b5f40     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5000       trt_SwitchToFiber          00000001803b6000     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5070       trt_GetCurrentFiber        00000001803b6070     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5090       trt_GetFiberData           00000001803b6090     src_trt_bridge_thread.1548652531.obj
+ 0001:003b50c0       trt_IsThreadAFiber         00000001803b60c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b50f0       tp_worker_loop             00000001803b60f0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b54c0       tp_ensure_runtime          00000001803b64c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5850       tp_timer_loop              00000001803b6850     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5ce0       tp_wait_loop               00000001803b6ce0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5f40       trt_CreateThreadpool       00000001803b6f40     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5f60       trt_CloseThreadpool        00000001803b6f60     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5f70       trt_SetThreadpoolThreadMaximum 00000001803b6f70     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5f80       trt_SetThreadpoolThreadMinimum 00000001803b6f80     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5f90       trt_CreateThreadpoolCleanupGroup 00000001803b6f90     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5fd0       trt_CloseThreadpoolCleanupGroup 00000001803b6fd0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6050       trt_InitializeThreadpoolEnvironment 00000001803b7050     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6080       trt_DestroyThreadpoolEnvironment 00000001803b7080     src_trt_bridge_thread.1548652531.obj
+ 0001:003b60a0       trt_SetThreadpoolCallbackPool 00000001803b70a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b60a0       trt_ReleaseMutexWhenCallbackReturns 00000001803b70a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b60b0       trt_SetThreadpoolCallbackCleanupGroup 00000001803b70b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b60c0       trt_SetThreadpoolCallbackRunsLong 00000001803b70c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b60d0       trt_CreateThreadpoolWork   00000001803b70d0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6180       trt_SubmitThreadpoolWork   00000001803b7180     src_trt_bridge_thread.1548652531.obj
+ 0001:003b62b0       trt_WaitForThreadpoolWorkCallbacks 00000001803b72b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6710       trt_CloseThreadpoolWork    00000001803b7710     src_trt_bridge_thread.1548652531.obj
+ 0001:003b67b0       trt_msvcp140_schedule_chore 00000001803b77b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6870       trt_msvcp140_release_chore 00000001803b7870     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6880       trt_TrySubmitThreadpoolCallback 00000001803b7880     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6970       trt_CreateThreadpoolTimer  00000001803b7970     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6a40       trt_SetThreadpoolTimer     00000001803b7a40     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6c90       trt_SetThreadpoolTimerEx   00000001803b7c90     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6d10       trt_IsThreadpoolTimerSet   00000001803b7d10     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6d70       trt_WaitForThreadpoolTimerCallbacks 00000001803b7d70     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6e50       trt_CloseThreadpoolTimer   00000001803b7e50     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6ee0       trt_CreateThreadpoolWait   00000001803b7ee0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6f90       trt_SetThreadpoolWait      00000001803b7f90     src_trt_bridge_thread.1548652531.obj
+ 0001:003a3000       ?dtor$68@?0?trt_CredEnumerateA@4HA 00000001803a4000     src_trt_bridge_reg.4110927087.obj
+ 0001:003a3250       ?dtor$9@?0?trt_bridge_register_registry@4HA 00000001803a4250     src_trt_bridge_reg.4110927087.obj
+ 0001:003a3280       ?dtor$10@?0?trt_bridge_register_registry@4HA 00000001803a4280     src_trt_bridge_reg.4110927087.obj
+ 0001:003a32b0       ??__Fg_authz_rms@?1??trt_bridge_register_registry@@9@YAXXZ 00000001803a42b0     src_trt_bridge_reg.4110927087.obj
+ 0001:003a3370       ??__Fg_authz_ctxs@?1??trt_bridge_register_registry@@9@YAXXZ 00000001803a4370     src_trt_bridge_reg.4110927087.obj
+ 0001:003a3430       ?__invoke@<lambda_2>@?0??trt_bridge_register_registry@@9@CA@IPEAX00PEBGPEAPEAX@Z 00000001803a4430     src_trt_bridge_reg.4110927087.obj
+ 0001:003a34e0       ?dtor$9@?0??__invoke@<lambda_2>@?0??trt_bridge_register_registry@@9@CA@IPEAX00PEBGPEAPEAX@Z@4HA 00000001803a44e0     src_trt_bridge_reg.411
+ 0001:003a3510       ?__invoke@<lambda_3>@?0??trt_bridge_register_registry@@9@CA@PEAX@Z 00000001803a4510     src_trt_bridge_reg.4110927087.obj
+ 0001:003a35e0       ?__invoke@<lambda_4>@?0??trt_bridge_register_registry@@9@CA@IPEAX00_K0PEAPEAX@Z 00000001803a45e0     src_trt_bridge_reg.4110927087.obj
+ 0001:003a35e0       ?__invoke@<lambda_5>@?0??trt_bridge_register_registry@@9@CA@IPEAX00_K0PEAPEAX@Z 00000001803a45e0     src_trt_bridge_reg.4110927087.obj
+ 0001:003a35f0       ?__invoke@<lambda_6>@?0??trt_bridge_register_registry@@9@CA@PEAX@Z 00000001803a45f0     src_trt_bridge_reg.4110927087.obj
+ 0001:003a36c0       ?__invoke@<lambda_7>@?0??trt_bridge_register_registry@@9@CA@IPEAXPEBUauthz_access_request_t@?1??2@9@000IPEAUauthz_access_reply_t@?1??2@9@PE
+ 0001:003a3930       ??4cred_rec@?A0x7065497F@@QEAAAEAU0?A0x7065497F@@$$QEAU0?A0x7065497F@@@Z 00000001803a4930     src_trt_bridge_reg.4110927087.obj
+ 0001:003a3b80       ?cred_unescape@?A0x7065497F@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV12@@Z 00000001803a4b80     src_trt_bridg
+ 0001:003a3cc0       ?dtor$22@?0??cred_unescape@?A0x7065497F@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV12@@Z@4HA 00000001803a4cc0  
+ 0001:003a3cf0       ?cred_unhex@?A0x7065497F@@YA?AV?$vector@EV?$allocator@E@std@@@std@@AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@2@@Z 0000000
+ 0001:003a3e30       ?dtor$20@?0??cred_unhex@?A0x7065497F@@YA?AV?$vector@EV?$allocator@E@std@@@std@@AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@
+ 0001:003a3e60       ?cred_escape@?A0x7065497F@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV12@@Z 00000001803a4e60     src_trt_bridge_
+ 0001:003a3fd0       ?dtor$25@?0??cred_escape@?A0x7065497F@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV12@@Z@4HA 00000001803a4fd0    
+ 0001:003a4000       ??$construct@Ucred_rec@?A0x7065497F@@AEBU1?A0x7065497F@@@?$_Default_allocator_traits@V?$allocator@Ucred_rec@?A0x7065497F@@@std@@@std@@SAXAE
+ 0001:003a42f0       ?dtor$48@?0???$construct@Ucred_rec@?A0x7065497F@@AEBU1?A0x7065497F@@@?$_Default_allocator_traits@V?$allocator@Ucred_rec@?A0x7065497F@@@std@
+ 0001:003a4330       ?dtor$49@?0???$construct@Ucred_rec@?A0x7065497F@@AEBU1?A0x7065497F@@@?$_Default_allocator_traits@V?$allocator@Ucred_rec@?A0x7065497F@@@std@
+ 0001:003a4370       ?dtor$50@?0???$construct@Ucred_rec@?A0x7065497F@@AEBU1?A0x7065497F@@@?$_Default_allocator_traits@V?$allocator@Ucred_rec@?A0x7065497F@@@std@
+ 0001:003a43b0       ??1_Reallocation_guard@?$vector@Ucred_rec@?A0x7065497F@@V?$allocator@Ucred_rec@?A0x7065497F@@@std@@@std@@QEAA@XZ 00000001803a53b0     src_t
+ 0001:003a4720       ?dtor$31@?0???$emplace@AEB_K@?$_Hash@V?$_Uset_traits@_KV?$_Uhash_compare@_KU?$hash@_K@std@@U?$equal_to@_K@2@@std@@V?$allocator@_K@2@$0A@@st
+ 0001:003a4890       ??R<lambda_4>@?0??trt_bridge_register_registry@@9@QEBA@IPEAX00_K0PEAPEAX@Z 00000001803a5890     src_trt_bridge_reg.4110927087.obj
+ 0001:003a4a90       ?dtor$17@?0???R<lambda_4>@?0??trt_bridge_register_registry@@9@QEBA@IPEAX00_K0PEAPEAX@Z@4HA 00000001803a5a90     src_trt_bridge_reg.41109270
+ 0001:003a4ad0       _GLOBAL__sub_I_bridge_reg.cpp 00000001803a5ad0     src_trt_bridge_reg.4110927087.obj
+ 0001:003a4ae0       ??__Fg_handles@?A0x89C4E7AC@@YAXXZ 00000001803a5ae0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a4b60       ??__Fg_cores@?A0x89C4E7AC@@YAXXZ 00000001803a5b60     src_trt_bridge_mem.3857171691.obj
+ 0001:003a4be0       ??__Fg_views@?A0x89C4E7AC@@YAXXZ 00000001803a5be0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a4c60       ??__Fg_evicted@?A0x89C4E7AC@@YAXXZ 00000001803a5c60     src_trt_bridge_mem.3857171691.obj
+ 0001:003a4dc0       ?maybe_destroy_core_locked@?A0x89C4E7AC@@YAXPEAUmapping_core@?A0x89C4E7AC@@@Z 00000001803a5dc0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a4fd0       ?dtor$8@?0?trt_CreateFileMappingW@4HA 00000001803a5fd0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a5000       ?create_mapping_common@?A0x89C4E7AC@@YA_K_KI0AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z 00000001803a6000     src_t
+ 0001:003a54a0       ?dtor$58@?0??create_mapping_common@?A0x89C4E7AC@@YA_K_KI0AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000000180
+ 0001:003a54e0       ?normalize_map_name_u16@?A0x89C4E7AC@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBG@Z 00000001803a64e0     src_trt
+ 0001:003a5700       ?dtor$8@?0?trt_CreateFileMappingA@4HA 00000001803a6700     src_trt_bridge_mem.3857171691.obj
+ 0001:003a5730       ?normalize_map_name_a@?A0x89C4E7AC@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBD@Z 00000001803a6730     src_trt_b
+ 0001:003a5f30       ?dtor$26@?0?trt_OpenFileMappingW@4HA 00000001803a6f30     src_trt_bridge_mem.3857171691.obj
+ 0001:003a5f70       ?dtor$27@?0?trt_OpenFileMappingW@4HA 00000001803a6f70     src_trt_bridge_mem.3857171691.obj
+ 0001:003a5fa0       ?alloc_handle_locked@?A0x89C4E7AC@@YA_KPEAUmapping_core@?A0x89C4E7AC@@@Z 00000001803a6fa0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a62f0       ?dtor$26@?0?trt_OpenFileMappingA@4HA 00000001803a72f0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a6320       ?dtor$27@?0?trt_OpenFileMappingA@4HA 00000001803a7320     src_trt_bridge_mem.3857171691.obj
+ 0001:003a70e0       ?dtor$151@?0?trt_MapViewOfFileEx@4HA 00000001803a80e0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7120       ?dtor$152@?0?trt_MapViewOfFileEx@4HA 00000001803a8120     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7160       ?mem_pressure_evict_cb@@YA_KH_K0@Z 00000001803a8160     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7390       ?dtor$35@?0??mem_pressure_evict_cb@@YA_KH_K0@Z@4HA 00000001803a8390     src_trt_bridge_mem.3857171691.obj
+ 0001:003a73d0       ?free_view_buf@?A0x89C4E7AC@@YAXPEAX_K_N@Z 00000001803a83d0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7990       ?dtor$43@?0?trt_UnmapViewOfFile@4HA 00000001803a8990     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7dd0       ??R<lambda_0>@?0??view_ceiling@?A0x89C4E7AC@@YAIXZ@QEBA?A?<auto>@@XZ 00000001803a8dd0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a7e70       ?evict_view_locked@?A0x89C4E7AC@@YA?AUmapped_view@?A0x89C4E7AC@@_K@Z 00000001803a8e70     src_trt_bridge_mem.3857171691.obj
+ 0001:003a81b0       ??R<lambda_1>@?0??file_view_mode_enabled@?A0x89C4E7AC@@YA_NXZ@QEBA?A?<auto>@@XZ 00000001803a91b0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a81f0       _GLOBAL__sub_I_bridge_mem.cpp 00000001803a91f0     src_trt_bridge_mem.3857171691.obj
+ 0001:003a8230       ??__Fg_objects@?A0x90F49CEB@@YAXXZ 00000001803a9230     src_trt_bridge_thread.1548652531.obj
+ 0001:003a84b0       ??__Fg_free_indices@?A0x90F49CEB@@YAXXZ 00000001803a94b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8530       ??__Fg_named_objects@?A0x90F49CEB@@YAXXZ 00000001803a9530     src_trt_bridge_thread.1548652531.obj
+ 0001:003a85b0       ??__Fg_apc_queues@?A0x90F49CEB@@YAXXZ 00000001803a95b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8690       ??__Fg_tls_used@?A0x90F49CEB@@YAXXZ 00000001803a9690     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8710       ??__Fg_tls_gen@?A0x90F49CEB@@YAXXZ 00000001803a9710     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8790       ??__Ft_tls_vals@?A0x90F49CEB@@YAXXZ 00000001803a9790     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8950       ?dtor$12@?0?trt_iocp_notify_io@4HA 00000001803a9950     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8980       ?push_back@?$deque@Uiocp_packet@?A0x90F49CEB@@V?$allocator@Uiocp_packet@?A0x90F49CEB@@@std@@@std@@QEAAX$$QEAUiocp_packet@?A0x90F49CEB@@@Z 0
+ 0001:003a8980       ?push_back@?$deque@Utp_task@?A0x90F49CEB@@V?$allocator@Utp_task@?A0x90F49CEB@@@std@@@std@@QEAAX$$QEAUtp_task@?A0x90F49CEB@@@Z 00000001803a9
+ 0001:003a8d40       ?dtor$7@?0?trt_queue_io_apc@4HA 00000001803a9d40     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8d70       ?current_tid@?A0x90F49CEB@@YAIXZ 00000001803a9d70     src_trt_bridge_thread.1548652531.obj
+ 0001:003a8d70       ?msvcp_concrt_get_current_thread_id@@YAIXZ 00000001803a9d70     src_trt_bridge_msvcrt.4030405253.obj
+ 0001:003a8d70       ?msvcp_thrd_id@@YAIXZ      00000001803a9d70     src_trt_bridge_msvcrt.4030405253.obj
+ 0001:003a8d80       ??A?$unordered_map@IV?$deque@Uapc_item@?A0x90F49CEB@@V?$allocator@Uapc_item@?A0x90F49CEB@@@std@@@std@@U?$hash@I@2@U?$equal_to@I@2@V?$alloca
+ 0001:003a9240       ?dtor$50@?0???A?$unordered_map@IV?$deque@Uapc_item@?A0x90F49CEB@@V?$allocator@Uapc_item@?A0x90F49CEB@@@std@@@std@@U?$hash@I@2@U?$equal_to@I
+ 0001:003a9270       ?dtor$51@?0???A?$unordered_map@IV?$deque@Uapc_item@?A0x90F49CEB@@V?$allocator@Uapc_item@?A0x90F49CEB@@@std@@@std@@U?$hash@I@2@U?$equal_to@I
+ 0001:003a92b0       ?push_back@?$deque@Uapc_item@?A0x90F49CEB@@V?$allocator@Uapc_item@?A0x90F49CEB@@@std@@@std@@QEAAX$$QEAUapc_item@?A0x90F49CEB@@@Z 0000000180
+ 0001:003a9670       ?dtor$24@?0?trt_QueueUserAPC@4HA 00000001803aa670     src_trt_bridge_thread.1548652531.obj
+ 0001:003a9b60       ?dtor$56@?0?trt_CreateThread@4HA 00000001803aab60     src_trt_bridge_thread.1548652531.obj
+ 0001:003a9ba0       ?dtor$57@?0?trt_CreateThread@4HA 00000001803aaba0     src_trt_bridge_thread.1548652531.obj
+ 0001:003a9be0       ?dtor$58@?0?trt_CreateThread@4HA 00000001803aabe0     src_trt_bridge_thread.1548652531.obj
+ 0001:003a9c20       ?alloc_object_locked@?A0x90F49CEB@@YA_KW4obj_kind@?A0x90F49CEB@@@Z 00000001803aac20     src_trt_bridge_thread.1548652531.obj
+ 0001:003aa060       ?dtor$36@?0??alloc_object_locked@?A0x90F49CEB@@YA_KW4obj_kind@?A0x90F49CEB@@@Z@4HA 00000001803ab060     src_trt_bridge_thread.1548652531.ob
+ 0001:003aa0a0       ?maybe_reclaim_object_locked@?A0x90F49CEB@@YAXI@Z 00000001803ab0a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aa2d0       ?win_thread_trampoline@?A0x90F49CEB@@YAKPEAX@Z 00000001803ab2d0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aa5a0       ?dtor$26@?0??win_thread_trampoline@?A0x90F49CEB@@YAKPEAX@Z@4HA 00000001803ab5a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aa7c0       ?dtor$15@?0?trt_ExitThread@4HA 00000001803ab7c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aa7f0       ?notify_thread_exit_once@?A0x90F49CEB@@YAXXZ 00000001803ab7f0     src_trt_bridge_thread.1548652531.obj
+ 0001:003aad60       ?wait_single_impl@@YAI_KI_NPEAX@Z 00000001803abd60     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac1f0       ?dtor$288@?0??wait_single_impl@@YAI_KI_NPEAX@Z@4HA 00000001803ad1f0     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac240       ?dtor$289@?0??wait_single_impl@@YAI_KI_NPEAX@Z@4HA 00000001803ad240     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac290       ?dtor$292@?0??wait_single_impl@@YAI_KI_NPEAX@Z@4HA 00000001803ad290     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac2e0       ?dtor$293@?0??wait_single_impl@@YAI_KI_NPEAX@Z@4HA 00000001803ad2e0     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac330       ?dtor$296@?0??wait_single_impl@@YAI_KI_NPEAX@Z@4HA 00000001803ad330     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac3c0       ?spin_read_qword_guarded@?A0x90F49CEB@@YAH_KPEA_K@Z 00000001803ad3c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac3c0       ?mono_read_qword_guarded@@YAH_KPEA_K@Z 00000001803ad3c0     src_trt_bridge_kernel32.383923760.obj
+ 0001:003ac3c0       ?k32_read_qword_guarded_249@@YAH_KPEA_K@Z 00000001803ad3c0     src_trt_bridge_kernel32.383923760.obj
+ 0001:003ac3f0       ?spin_host_nearest_export@?A0x90F49CEB@@YA_N_KPEAD0PEA_K@Z 00000001803ad3f0     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac590       ?spin_read_stack_qwords@?A0x90F49CEB@@YAI_KPEA_KI@Z 00000001803ad590     src_trt_bridge_thread.1548652531.obj
+ 0001:003ac630       ?spin_query_handle_info@?A0x90F49CEB@@YA_NPEAXPEAD_K12@Z 00000001803ad630     src_trt_bridge_thread.1548652531.obj
+ 0001:003ace70       ?maybe_log_lost_wakeup@?A0x90F49CEB@@YAXI@Z 00000001803ade70     src_trt_bridge_thread.1548652531.obj
+ 0001:003ad370       ?wait_multiple_impl@@YAIIPEB_K_NI1@Z 00000001803ae370     src_trt_bridge_thread.1548652531.obj
+ 0001:003adeb0       ?dtor$168@?0??wait_multiple_impl@@YAIIPEB_K_NI1@Z@4HA 00000001803aeeb0     src_trt_bridge_thread.1548652531.obj
+ 0001:003adf00       ?dtor$171@?0??wait_multiple_impl@@YAIIPEB_K_NI1@Z@4HA 00000001803aef00     src_trt_bridge_thread.1548652531.obj
+ 0001:003ae3a0       ?dtor$61@?0?trt_SleepEx@4HA 00000001803af3a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003ae3e0       ?drain_apcs_locked@?A0x90F49CEB@@YA_NAEAV?$unique_lock@Vmutex@std@@@std@@I@Z 00000001803af3e0     src_trt_bridge_thread.1548652531.obj
+ 0001:003ae640       ?dtor$42@?0??drain_apcs_locked@?A0x90F49CEB@@YA_NAEAV?$unique_lock@Vmutex@std@@@std@@I@Z@4HA 00000001803af640     src_trt_bridge_thread.154
+ 0001:003aea80       ?dtor$22@?0?trt_thread_handle_for_current@4HA 00000001803afa80     src_trt_bridge_thread.1548652531.obj
+ 0001:003af6b0       ?dtor$36@?0?trt_CreateEventW@4HA 00000001803b06b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003af6f0       ?dtor$37@?0?trt_CreateEventW@4HA 00000001803b06f0     src_trt_bridge_thread.1548652531.obj
+ 0001:003af730       ?utf16_to_utf8@?A0x90F49CEB@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBG@Z 00000001803b0730     src_trt_bridge_t
+ 0001:003afaa0       ?dtor$51@?0??utf16_to_utf8@?A0x90F49CEB@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBG@Z@4HA 00000001803b0aa0     
+ 0001:003afad0       ?reopen_named_sync_object_locked@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@W4obj_kind@?A0x90F49CEB@@PEA_K@Z 000
+ 0001:003afe20       ?dtor$11@?0?trt_CreateEventA@4HA 00000001803b0e20     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0160       ?dtor$50@?0?trt_OpenEventW@4HA 00000001803b1160     src_trt_bridge_thread.1548652531.obj
+ 0001:003b02c0       ?dtor$10@?0?trt_OpenEventA@4HA 00000001803b12c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b05c0       ?dtor$30@?0?trt_SetEvent@4HA 00000001803b15c0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0b10       ?dtor$36@?0?trt_CreateMutexW@4HA 00000001803b1b10     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0b50       ?dtor$37@?0?trt_CreateMutexW@4HA 00000001803b1b50     src_trt_bridge_thread.1548652531.obj
+ 0001:003b0cf0       ?dtor$11@?0?trt_CreateMutexA@4HA 00000001803b1cf0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1030       ?dtor$50@?0?trt_OpenMutexW@4HA 00000001803b2030     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1190       ?dtor$10@?0?trt_OpenMutexA@4HA 00000001803b2190     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1a30       ?dump_gate_trace@?A0x90F49CEB@@YAXPEBD@Z 00000001803b2a30     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1f30       ?dtor$39@?0?trt_CreateSemaphoreW@4HA 00000001803b2f30     src_trt_bridge_thread.1548652531.obj
+ 0001:003b1f70       ?dtor$40@?0?trt_CreateSemaphoreW@4HA 00000001803b2f70     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2110       ?dtor$11@?0?trt_CreateSemaphoreA@4HA 00000001803b3110     src_trt_bridge_thread.1548652531.obj
+ 0001:003b2450       ?dtor$50@?0?trt_OpenSemaphoreW@4HA 00000001803b3450     src_trt_bridge_thread.1548652531.obj
+ 0001:003b25b0       ?dtor$10@?0?trt_OpenSemaphoreA@4HA 00000001803b35b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b3140       ?dtor$16@?0?trt_QueueUserWorkItem@4HA 00000001803b4140     src_trt_bridge_thread.1548652531.obj
+ 0001:003b3330       ?dtor$29@?0?trt_CreateIoCompletionPort@4HA 00000001803b4330     src_trt_bridge_thread.1548652531.obj
+ 0001:003b3490       ?dtor$13@?0?trt_PostQueuedCompletionStatus@4HA 00000001803b4490     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4270       ?dtor$93@?0?trt_GetQueuedCompletionStatusEx@4HA 00000001803b5270     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4760       ?dtor$70@?0?trt_GetOverlappedResultEx@4HA 00000001803b5760     src_trt_bridge_thread.1548652531.obj
+ 0001:003b49a0       ?dtor$13@?0?trt_sync_close@4HA 00000001803b59a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b4b50       ?win_call_guest_seh@?A0x90F49CEB@@YA_KPEAX_KPEA_N_N@Z 00000001803b5b50     src_trt_bridge_thread.1548652531.obj
+ 0001:003b53a0       ?tp_run_guest_cb@?A0x90F49CEB@@YAXPEAX_K111PEAUtp_callback_inst@?A0x90F49CEB@@@Z 00000001803b63a0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5730       ?dtor$14@?0?tp_ensure_runtime@4HA 00000001803b6730     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5770       ?dtor$22@?0?tp_ensure_runtime@4HA 00000001803b6770     src_trt_bridge_thread.1548652531.obj
+ 0001:003b57b0       ?dtor$24@?0?tp_ensure_runtime@4HA 00000001803b67b0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b57e0       ?dtor$27@?0?tp_ensure_runtime@4HA 00000001803b67e0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b5820       ?dtor$29@?0?tp_ensure_runtime@4HA 00000001803b6820     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6280       ?dtor$10@?0?trt_SubmitThreadpoolWork@4HA 00000001803b7280     src_trt_bridge_thread.1548652531.obj
+ 0001:003b66d0       ?dtor$51@?0?trt_WaitForThreadpoolWorkCallbacks@4HA 00000001803b76d0     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6940       ?dtor$9@?0?trt_TrySubmitThreadpoolCallback@4HA 00000001803b7940     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6c00       ?dtor$27@?0?trt_SetThreadpoolTimer@4HA 00000001803b7c00     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6c30       ?dtor$28@?0?trt_SetThreadpoolTimer@4HA 00000001803b7c30     src_trt_bridge_thread.1548652531.obj
+ 0001:003b6c60       ?dtor$31@?0?trt_SetThreadpoolTimer@4HA 00000001803b7c60     src_trt_bridge_thread.1548652531.obj
+ 0001:0035b380       trt_runtime_depot_paths    000000018035c380     src_trt_images.3624510957.obj
+ 0001:0035ba10       trt_runtime_verify_depot_bytes 000000018035ca10     src_trt_images.3624510957.obj
+ 0001:0035bdb0       trt_runtime_verify_depot_file 000000018035cdb0     src_trt_images.3624510957.obj
+ 0001:0035bf80       trt_runtime_find_depot_dll 000000018035cf80     src_trt_images.3624510957.obj
+ 0001:0035c340       trt_runtime_set_content_root 000000018035d340     src_trt_images.3624510957.obj
+ 0001:0035c380       trt_runtime_set_content_image_drive 000000018035d380     src_trt_images.3624510957.obj
+ 0001:0035c3b0       trt_runtime_set_content_image_subdir 000000018035d3b0     src_trt_images.3624510957.obj
+ 0001:0035c460       trt_runtime_set_dll_dir    000000018035d460     src_trt_images.3624510957.obj
+ 0001:0035c4a0       trt_runtime_add_dll_dir    000000018035d4a0     src_trt_images.3624510957.obj
+ 0001:0035c890       trt_runtime_remove_dll_dir 000000018035d890     src_trt_images.3624510957.obj
+ 0001:0035c8d0       trt_runtime_find_dll       000000018035d8d0     src_trt_images.3624510957.obj
+ 0001:0035ce10       trt_runtime_backend        000000018035de10     src_trt_images.3624510957.obj
+ 0001:0035ce20       trt_runtime_search_dir     000000018035de20     src_trt_images.3624510957.obj
+ 0001:0035ce30       trt_runtime_resolver       000000018035de30     src_trt_images.3624510957.obj
+ 0001:0035ce40       trt_images_find            000000018035de40     src_trt_images.3624510957.obj
+ 0001:006aebb0       trt_LoadLibraryExW         00000001806afbb0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006aec90       trt_DisableThreadLibraryCalls 00000001806afc90     src_trt_bridge_kernel32.383923760.obj
+ 0001:006aecf0       trt_GetProcAddress         00000001806afcf0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006af340       trt_failed_gpa_record      00000001806b0340     src_trt_bridge_kernel32.383923760.obj
+ 0001:006af410       trt_GetModuleHandleW       00000001806b0410     src_trt_bridge_kernel32.383923760.obj
+ 0001:006af620       apply_child_env_block      00000001806b0620     src_trt_bridge_kernel32.383923760.obj
+ 0001:006afd00       is_crash_helper_exe        00000001806b0d00     src_trt_bridge_kernel32.383923760.obj
+ 0001:006affe0       trt_GetStdHandle           00000001806b0fe0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b0110       trt_SetStdHandle           00000001806b1110     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b01d0       trt_GetConsoleMode         00000001806b11d0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b0290       trt_ReadConsoleW           00000001806b1290     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b0350       trt_WriteConsoleW          00000001806b1350     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b0410       trt_WriteConsoleInputW     00000001806b1410     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b04e0       trt_WriteConsoleInputA     00000001806b14e0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b05b0       trt_SetConsoleCtrlHandler  00000001806b15b0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b0670       trt_CreateProcessW         00000001806b1670     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b1db0       fill_startup_info_w        00000001806b2db0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b2130       find_seen_has              00000001806b3130     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b23c0       find_seen_push             00000001806b33c0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b25f0       find_free                  00000001806b35f0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b28e0       ?clear@?$vector@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@V?$allocator@V?$basic_string@DU?$char_traits@D@std@@V?$alloca
+ 0001:006b2980       find_match_ci              00000001806b3980     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b2a30       find_empty_dir_dot         00000001806b3a30     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b2bc0       find_iso_next              00000001806b3bc0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b2d00       find_win_build_pat         00000001806b3d00     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b2dc0       find_win_ro_accept         00000001806b3dc0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b2f40       find_win_mod_accept        00000001806b3f40     src_trt_bridge_kernel32.383923760.obj
+ 0001:0035b970       ?dtor$80@?0?trt_runtime_depot_paths@4HA 000000018035c970     src_trt_images.3624510957.obj
+ 0001:0035b9c0       ?dtor$81@?0?trt_runtime_depot_paths@4HA 000000018035c9c0     src_trt_images.3624510957.obj
+ 0001:0035bc30       ?dll_machine@?A0xF68F77CD@@YAGPEBE_K_N@Z 000000018035cc30     src_trt_images.3624510957.obj
+ 0001:0035bcb0       ?depot_hash_matches@?A0xF68F77CD@@YA_NAEBUdepot_module@?A0xF68F77CD@@PEBE_K@Z 000000018035ccb0     src_trt_images.3624510957.obj
+ 0001:0035be20       ?read_whole_file@?A0xF68F77CD@@YAPEAEPEBDPEA_K_K@Z 000000018035ce20     src_trt_images.3624510957.obj
+ 0001:0035c270       ?probe_file_exists@?A0xF68F77CD@@YA_NPEBD@Z 000000018035d270     src_trt_images.3624510957.obj
+ 0001:0035cb90       ?probe_dll_in_dir@?A0xF68F77CD@@YA_NPEBD0PEAD_K@Z 000000018035db90     src_trt_images.3624510957.obj
+ 0001:0035cdd0       ?has_dot_in_base@?A0xF68F77CD@@YA_NPEBD@Z 000000018035ddd0     src_trt_images.3624510957.obj
+ 0001:006afc80       ?dtor$83@?0?apply_child_env_block@4HA 00000001806b0c80     src_trt_bridge_kernel32.383923760.obj
+ 0001:006afcc0       ?dtor$99@?0?apply_child_env_block@4HA 00000001806b0cc0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b1cb0       ?dtor$99@?0?trt_CreateProcessW@4HA 00000001806b2cb0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b1cf0       ?dtor$263@?0?trt_CreateProcessW@4HA 00000001806b2cf0     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b1d30       ?dtor$286@?0?trt_CreateProcessW@4HA 00000001806b2d30     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b1d70       ?dtor$287@?0?trt_CreateProcessW@4HA 00000001806b2d70     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b1f90       ??__Fg_find_ctx@?A0x6B597A1C@@YAXXZ 00000001806b2f90     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b2380       ?dtor$34@?0?find_seen_has@4HA 00000001806b3380     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b2590       ?dtor$31@?0?find_seen_push@4HA 00000001806b3590     src_trt_bridge_kernel32.383923760.obj
+ 0001:006b25c0       ?dtor$32@?0?find_seen_push@4HA 00000001806b35c0     src_trt_bridge_kernel32.383923760.obj
+ 0001:002df480       ?cover_art_init@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z 00000001802e0480     src_host_cover_art.2945
+ 0001:002df6a0       ?cover_art_request@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0I@Z 00000001802e06a0     src_host_cover_art
+ 0001:002e9890       ?cover_art_request_portrait@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@I@Z 00000001802ea890     src_host_c
+ 0001:002eab50       ?cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z 00000001802ebb50     src_host_c
+ 0001:002ebfe0       ?cover_art_get_bgra@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allocator@E@std@@@3@PEAI2
+ 0001:002ec390       ?cover_art_get_portrait_bgra@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allocator@E@std@
+ 0001:002ec740       ?cover_art_get_hero_bgra@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allocator@E@std@@@3@
+ 0001:002ecd00       ?cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z 00000001802edd00     src_host_cove
+ 0001:002eeb70       ?GetObjectAt@?$consume_Windows_Data_Json_IJsonArray@UIJsonArray@Json@Data@Windows@winrt@@@impl@winrt@@QEBA?A?<auto>@@I@Z 00000001802efb70  
+ 0001:002eebe0       ?GetNamedString@?$consume_Windows_Data_Json_IJsonObject@UIJsonObject@Json@Data@Windows@winrt@@@impl@winrt@@QEBA?A?<auto>@@AEBUhstring@param
+ 0001:002efd30       ?boot_anim_start@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z 00000001802f0d30     src_host_boot_anim.36
+ 0001:002f07d0       ?boot_anim_is_active@longan@@YA_NXZ 00000001802f17d0     src_host_boot_anim.3608060669.obj
+ 0001:002f0830       ?boot_anim_skip@longan@@YAXXZ 00000001802f1830     src_host_boot_anim.3608060669.obj
+ 0001:002f0ac0       ?boot_anim_get_frame@longan@@YA_N_KPEAV?$vector@EV?$allocator@E@std@@@std@@PEAI2PEA_KPEAM@Z 00000001802f1ac0     src_host_boot_anim.3608060
+ 0001:002f0ed0       ?parse_console_generation_string@longan@@YA?AW4xbox_console_generation@1@PEBD@Z 00000001802f1ed0     src_host_console_detect.2724192042.obj
+ 0001:002f15a0       ?identify_xbox_model@longan@@YA?AW4xbox_console_generation@1@PEBDV?$basic_string_view@DU?$char_traits@D@std@@@std@@@Z 00000001802f25a0     
+ 0001:002f1760       ?detect_console_generation@longan@@YA?AW4xbox_console_generation@1@XZ 00000001802f2760     src_host_console_detect.2724192042.obj
+ 0001:002f2f20       ?get_detected_console_info@longan@@YA?AUconsole_hardware_info@1@XZ 00000001802f3f20     src_host_console_detect.2724192042.obj
+ 0001:002f3300       ?console_guest_memory_budget_mb@longan@@YAII_K0@Z 00000001802f4300     src_host_console_detect.2724192042.obj
+ 0001:002f3340       ?apply_console_hardware_profile@longan@@YAXAEBUconsole_hardware_info@1@AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z 
+ 0001:002f3540       ?console_feature_levels@longan@@YAHW4xbox_console_generation@1@PEAIH@Z 00000001802f4540     src_host_console_detect.2724192042.obj
+ 0001:002f3650       ??$call_factory_cast@P6A?AUEasClientDeviceInformation@ExchangeActiveSyncProvisioning@Security@Windows@winrt@@AEBUIActivationFactory@Foundat
+ 0001:002f3750       ??$call@P6A?AUEasClientDeviceInformation@ExchangeActiveSyncProvisioning@Security@Windows@winrt@@AEBUIActivationFactory@Foundation@45@@Z@?$f
+ 0001:002f38d0       ?__invoke@<lambda_1>@?0???0EasClientDeviceInformation@ExchangeActiveSyncProvisioning@Security@Windows@winrt@@QEAA@XZ@CA?A?<auto>@@AEBUIActi
+ 0001:002f3b10       trt_jvm_diag_capture_stack 00000001802f4b10     src_trt_pe_loader.486609043.obj
+ 0001:002f4260       trt_jvm_diag_override      00000001802f5260     src_trt_pe_loader.486609043.obj
+ 0001:002f5700       trt_jvm_diag_format_allocation 00000001802f6700     src_trt_pe_loader.486609043.obj
+ 0001:002f5ce0       ??$try_lock_for@_JU?$ratio@$00$0DOI@@std@@@?$unique_lock@Vtimed_mutex@std@@@std@@QEAA_NAEBV?$duration@_JU?$ratio@$00$0DOI@@std@@@chrono@1@@
+ 0001:002f5e70       trt_jvm_diag_dump_abort    00000001802f6e70     src_trt_pe_loader.486609043.obj
+ 0001:002f6430       trt_jvm_diag_dump_fault    00000001802f7430     src_trt_pe_loader.486609043.obj
+ 0001:002f75c0       trt_tls_registry_slots     00000001802f85c0     src_trt_pe_loader.486609043.obj
+ 0001:002f7740       trt_tls_registry_owner     00000001802f8740     src_trt_pe_loader.486609043.obj
+ 0001:002f7e90       ??1ThreadTlsState@@QEAA@XZ 00000001802f8e90     src_trt_pe_loader.486609043.obj
+ 0001:002f80f0       trt_guest_tls_register     00000001802f90f0     src_trt_pe_loader.486609043.obj
+ 0001:002f9c50       trt_guest_tls_sync_thread  00000001802fac50     src_trt_pe_loader.486609043.obj
+ 0001:002f9c60       trt_guest_tls_array        00000001802fac60     src_trt_pe_loader.486609043.obj
+ 0001:002f9cb0       trt_guest_tls_state_snapshot 00000001802facb0     src_trt_pe_loader.486609043.obj
+ 0001:002f9de0       trt_guest_tls_bind_host_slots 00000001802fade0     src_trt_pe_loader.486609043.obj
+ 0001:002fa2c0       trt_pe32_image_overlap_end 00000001802fb2c0     src_trt_pe_loader.486609043.obj
+ 0001:002fa3a0       trt_pe32_guest_to_host     00000001802fb3a0     src_trt_pe_loader.486609043.obj
+ 0001:002fa460       trt_pe32_guest_reset       00000001802fb460     src_trt_pe_loader.486609043.obj
+ 0001:002fa640       trt_pe32_crt_intrinsic     00000001802fb640     src_trt_pe_loader.486609043.obj
+ 0001:002faa60       ?trt_legacy_slots@@YAHPEBD0@Z 00000001802fba60     src_trt_pe_loader.486609043.obj
+ 0001:002fb570       ?trt_pe32_find_vc10_exception@@YAPEBUtrt_vc10_exception_method@@PEBD_N@Z 00000001802fc570     src_trt_pe_loader.486609043.obj
+ 0001:002fb690       ?trt_pe32_find_msvcrt_exception@@YAPEBUtrt_vc10_exception_method@@PEBD_N@Z 00000001802fc690     src_trt_pe_loader.486609043.obj
+ 0001:002fb7b0       ?trt_pe32_find_ci@@YAPEBUtrt_ci_intrinsic@@PEBD@Z 00000001802fc7b0     src_trt_pe_loader.486609043.obj
+ 0001:002fb9d0       trt_pe32_trap_info         00000001802fc9d0     src_trt_pe_loader.486609043.obj
+ 0001:002fbb10       trt_pe32_is_trap           00000001802fcb10     src_trt_pe_loader.486609043.obj
+ 0001:002fbb30       trt_pe32_bind_dynamic      00000001802fcb30     src_trt_pe_loader.486609043.obj
+ 0001:002fbf90       trt_pe32_trap_host_fn      00000001802fcf90     src_trt_pe_loader.486609043.obj
+ 0001:002fc030       ?release_image_mapping@@YA_NPEBUtrt_backend@@PEAUtrt_image@@@Z 00000001802fd030     src_trt_pe_loader.486609043.obj
+ 0001:002fc5b0       ?fail@@YAHPEAUtrt_image@@PEBUtrt_backend@@HPEBD@Z 00000001802fd5b0     src_trt_pe_loader.486609043.obj
+ 0001:002fc6a0       trt_errstr                 00000001802fd6a0     src_trt_pe_loader.486609043.obj
+ 0001:002fc6c0       trt_seh_name               00000001802fd6c0     src_trt_pe_loader.486609043.obj
+ 0001:002fc810       trt_map_seh_error          00000001802fd810     src_trt_pe_loader.486609043.obj
+ 0001:002fc870       trt_map_pe                 00000001802fd870     src_trt_pe_loader.486609043.obj
+ 0001:002fc8a0       trt_map_pe_for_dll         00000001802fd8a0     src_trt_pe_loader.486609043.obj
+ 0001:002fe3e0       trt_map_pe64_for_dll_strict 00000001802ff3e0     src_trt_pe_loader.486609043.obj
+ 0001:002fe400       trt_map_pe32               00000001802ff400     src_trt_pe_loader.486609043.obj
+ 0001:00ab4950       mono_interp_dis_mintop_len 0000000180ab5950     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_m
+ 0001:00ab4990       mono_interp_dis_mintop     0000000180ab5990     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_m
+ 0001:00ab4b90       mono_interp_opname         0000000180ab5b90     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_m
+ 0001:00ab4bb0       mono_de_lock               0000000180ab5bb0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab4c40       mono_de_unlock             0000000180ab5c40     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab4c50       mono_de_foreach_domain     0000000180ab5c50     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab4c70       mono_de_domain_remove      0000000180ab5c70     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab4ca0       mono_de_domain_add         0000000180ab5ca0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab4cd0       mono_de_add_pending_breakpoints 0000000180ab5cd0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_deb
+ 0001:00ab52b0       mono_de_clear_breakpoint   0000000180ab62b0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab5340       mono_de_set_breakpoint     0000000180ab6340     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab58d0       mono_de_collect_breakpoints_by_sp 0000000180ab68d0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_d
+ 0001:00ab5a30       mono_de_clear_breakpoints_for_domain 0000000180ab6a30     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_min
+ 0001:00ab5b00       mono_de_start_single_stepping 0000000180ab6b00     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debug
+ 0001:00ab5b40       mono_de_stop_single_stepping 0000000180ab6b40     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugg
+ 0001:00ab5b70       mono_de_cancel_ss          0000000180ab6b70     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab5d50       mono_de_process_single_step 0000000180ab6d50     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugge
+ 0001:00ab7120       mono_de_process_breakpoint 0000000180ab8120     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab75b0       mono_de_ss_create          0000000180ab85b0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7750       mono_de_set_log_level      0000000180ab8750     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7760       mono_de_init               0000000180ab8760     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7850       mono_de_cleanup            0000000180ab8850     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab78d0       mono_debugger_free_objref  0000000180ab88d0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7bc0       mono_debugger_log_init     0000000180ab8bc0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7c20       mono_debugger_log_command  0000000180ab8c20     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7cc0       mono_debugger_log_event    0000000180ab8cc0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7d70       mono_debugger_log_add_bp   0000000180ab8d70     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7eb0       mono_debugger_log_remove_bp 0000000180ab8eb0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugge
+ 0001:00ab7ff0       mono_debugger_log_bp_hit   0000000180ab8ff0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab80b0       mono_debugger_log_resume   0000000180ab90b0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab81c0       mono_debugger_log_suspend  0000000180ab91c0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab82d0       mono_debugger_state        0000000180ab92d0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab88c0       mono_debugger_state_str    0000000180ab98c0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab8960       mono_dump_metadata_offsets 0000000180ab9960     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_metadata_meta
+ 0001:00ab9150       sgen_qsort                 0000000180aba150     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_sgen_sgen-qso
+ 0001:00ab9530       mono_is_power_of_two       0000000180aba530     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_cfold.22
+ 0001:00ab9580       mono_constant_fold_ins     0000000180aba580     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_cfold.22
+ 0001:00aba470       zcalloc                    0000000180abb470     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_support_zutil.2457
+ 0001:00aba480       inflate_fast               0000000180abb480     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_support_inffast.64
+ 0001:00abb030       adler32_z                  0000000180abc030     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_support_adler32.16
+ 0001:00abb430       adler32                    0000000180abc430     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_support_adler32.16
+ 0001:00abb440       crc32_z                    0000000180abc440     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_support_crc32.3868
+ 0001:00abb7f0       crc32                      0000000180abc7f0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_support_crc32.3868
+ 0001:00abb800       inflate_table              0000000180abc800     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_support_inftrees.7
+ 0001:00abc1ec       ??2@YAPEAX_K@Z             0000000180abd1ec     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc228       ??2@YAPEAX_KAEBUnothrow_t@std@@@Z 0000000180abd228     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj
+ 0001:00abc23c       ??3@YAXPEAX@Z              0000000180abd23c     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc244       ??3@YAXPEAX_K@Z            0000000180abd244     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc244       ??_V@YAXPEAX@Z             0000000180abd244     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc244       ??3@YAXPEAXAEBUnothrow_t@std@@@Z 0000000180abd244     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\
+ 0001:00abc24c       ??_Gtype_info@@UEAAPEAXI@Z 0000000180abd24c     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc24c       ??_Gtype_info@@UEAAPEAXI@Z 0000000180abd24c     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc278       ??_U@YAPEAX_KAEBUnothrow_t@std@@@Z 0000000180abd278     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxpro
+ 0001:00abc28c       _Init_thread_header        0000000180abd28c     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc308       _Init_thread_abort         0000000180abd308     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc344       _Init_thread_footer        0000000180abd344     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc3c0       __chkstk                   0000000180abd3c0     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc3c0       _alloca_probe              0000000180abd3c0     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc410       __dyn_tls_init             0000000180abd410     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc478       __dyn_tls_on_demand_init   0000000180abd478     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc4a0       __security_check_cookie    0000000180abd4a0     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc4c0       __dyn_tls_dtor             0000000180abd4c0     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc568       __tlregdtor                0000000180abd568     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc604       atexit                     0000000180abd604     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc61c       _onexit                    0000000180abd61c     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc658       __scrt_is_nonwritable_in_current_image 0000000180abd658     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vc
+ 0001:00abc6f0       __scrt_acquire_startup_lock 0000000180abd6f0     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\
+ 0001:00abc72c       __scrt_release_startup_lock 0000000180abd72c     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\
+ 0001:00abc750       __scrt_initialize_crt      0000000180abd750     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc78c       __scrt_uninitialize_crt    0000000180abd78c     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc7b8       __scrt_initialize_onexit_tables 0000000180abd7b8     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\o
+ 0001:00abc844       ??0_Lockit@std@@QEAA@H@Z   0000000180abd844     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abc880       ??1_Lockit@std@@QEAA@XZ    0000000180abd880     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abc8b4       ??0_Init_locks@std@@QEAA@XZ 0000000180abd8b4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32
+ 0001:00abc8f8       ??1_Init_locks@std@@QEAA@XZ 0000000180abd8f8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32
+ 0001:00abc934       ?_Addstd@ios_base@std@@SAXPEAV12@@Z 0000000180abd934     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_
+ 0001:00abc9a8       ?_Tidy@ios_base@std@@AEAAXXZ 0000000180abd9a8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel3
+ 0001:00abca30       ?_Ios_base_dtor@ios_base@std@@CAXPEAV12@@Z 0000000180abda30     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libc
+ 0001:00abcaa8       ?_Facet_Register@std@@YAXPEAV_Facet_base@1@@Z 0000000180abdaa8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\l
+ 0001:00abcae4       ?_Locinfo_ctor@_Locinfo@std@@SAXPEAV12@PEBD@Z 0000000180abdae4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\l
+ 0001:00abcb50       ?_Locinfo_dtor@_Locinfo@std@@SAXPEAV12@@Z 0000000180abdb50     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcp
+ 0001:00abcb6c       ??4?$_Yarn@D@std@@QEAAAEAV01@PEBD@Z 0000000180abdb6c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_
+ 0001:00abcbe8       ?_New_Locimp@_Locimp@locale@std@@CAPEAV123@_N@Z 0000000180abdbe8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt
+ 0001:00abcc58       ?_Locimp_dtor@_Locimp@locale@std@@CAXPEAV123@@Z 0000000180abdc58     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt
+ 0001:00abccd4       ??_G_Locimp@locale@std@@MEAAPEAXI@Z 0000000180abdcd4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_
+ 0001:00abccd4       ??_G_Locimp@locale@std@@MEAAPEAXI@Z 0000000180abdcd4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_
+ 0001:00abcd34       ?classic@locale@std@@SAAEBV12@XZ 0000000180abdd34     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ker
+ 0001:00abcd58       ?_Init@locale@std@@CAPEAV_Locimp@12@_N@Z 0000000180abdd58     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpm
+ 0001:00abcdf4       ?_Getgloballocale@locale@std@@CAPEAV_Locimp@12@XZ 0000000180abddf4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\
+ 0001:00abcdfc       ?_Setgloballocale@locale@std@@CAXPEAX@Z 0000000180abddfc     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt
+ 0001:00abce30       _Deletegloballocale        0000000180abde30     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abcea4       ?_Fiopen@std@@YAPEAU_iobuf@@PEBDHH@Z 0000000180abdea4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt
+ 0001:00abcf58       ?_Fiopen@std@@YAPEAU_iobuf@@PEB_WHH@Z 0000000180abdf58     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_m
+ 0001:00abd00c       ?_Random_device@std@@YAIXZ 0000000180abe00c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abd034       ?_Syserror_map@std@@YAPEBDH@Z 0000000180abe034     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel
+ 0001:00abd05c       ?_Winerror_map@std@@YAHH@Z 0000000180abe05c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abd080       ??1bad_alloc@std@@UEAA@XZ  0000000180abe080     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abd080       ??1bad_function_call@std@@UEAA@XZ 0000000180abe080     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd080       ??1length_error@std@@UEAA@XZ 0000000180abe080     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel3
+ 0001:00abd080       ??1out_of_range@std@@UEAA@XZ 0000000180abe080     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel3
+ 0001:00abd094       ??0bad_array_new_length@std@@QEAA@XZ 0000000180abe094     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt
+ 0001:00abd0b8       ?_Throw_Cpp_error@std@@YAXH@Z 0000000180abe0b8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel
+ 0001:00abd100       ?generic_category@std@@YAAEBVerror_category@1@XZ 0000000180abe100     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\m
+ 0001:00abd108       ??0system_error@std@@QEAA@HAEBVerror_category@1@PEBD@Z 0000000180abe108     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_
+ 0001:00abd248       ??$_Construct@$00PEBD@?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEAAXQEBD_K@Z 0000000180abe248     libcpmt:D:\a\_work\1\
+ 0001:00abd374       ??$_Allocate_manually_vector_aligned@U_Default_allocate_traits@std@@@std@@YAPEAX_K@Z 0000000180abe374     libcpmt:D:\a\_work\1\s\Intermedia
+ 0001:00abd3c4       ??0bad_alloc@std@@QEAA@XZ  0000000180abe3c4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abd3e8       ?_Xbad_alloc@std@@YAXXZ    0000000180abe3e8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abd3e8       ?__scrt_throw_std_bad_alloc@@YAXXZ 0000000180abe3e8     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxpro
+ 0001:00abd408       ?_Xlength_error@std@@YAXPEBD@Z 0000000180abe408     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kerne
+ 0001:00abd42c       ?_Xout_of_range@std@@YAXPEBD@Z 0000000180abe42c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kerne
+ 0001:00abd450       ?_Xruntime_error@std@@YAXPEBD@Z 0000000180abe450     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kern
+ 0001:00abd474       ??0bad_function_call@std@@QEAA@XZ 0000000180abe474     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd48c       ?what@bad_function_call@std@@UEBAPEBDXZ 0000000180abe48c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt
+ 0001:00abd494       ??0bad_function_call@std@@QEAA@AEBV01@@Z 0000000180abe494     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpm
+ 0001:00abd4d0       ??_Gbad_function_call@std@@UEAAPEAXI@Z 0000000180abe4d0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_
+ 0001:00abd4d0       ??_Gbad_function_call@std@@UEAAPEAXI@Z 0000000180abe4d0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_
+ 0001:00abd4d0       ??_Glength_error@std@@UEAAPEAXI@Z 0000000180abe4d0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd4d0       ??_Glength_error@std@@UEAAPEAXI@Z 0000000180abe4d0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd4d0       ??_Gout_of_range@std@@UEAAPEAXI@Z 0000000180abe4d0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd4d0       ??_Gout_of_range@std@@UEAAPEAXI@Z 0000000180abe4d0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd514       ?_Xbad_function_call@std@@YAXXZ 0000000180abe514     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kern
+ 0001:00abd534       ??0length_error@std@@QEAA@PEBD@Z 0000000180abe534     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ker
+ 0001:00abd57c       ??0length_error@std@@QEAA@AEBV01@@Z 0000000180abe57c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_
+ 0001:00abd5b8       ??0out_of_range@std@@QEAA@PEBD@Z 0000000180abe5b8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ker
+ 0001:00abd600       ??0out_of_range@std@@QEAA@AEBV01@@Z 0000000180abe600     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_
+ 0001:00abd63c       ??0runtime_error@std@@QEAA@PEBD@Z 0000000180abe63c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd684       ??0bad_exception@std@@QEAA@XZ 0000000180abe684     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel
+ 0001:00abd6b4       ??1bad_exception@std@@UEAA@XZ 0000000180abe6b4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel
+ 0001:00abd6d8       ??0bad_exception@std@@QEAA@AEBV01@@Z 0000000180abe6d8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt
+ 0001:00abd71c       ??_Gbad_exception@std@@UEAAPEAXI@Z 0000000180abe71c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_k
+ 0001:00abd71c       ??_Gbad_exception@std@@UEAAPEAXI@Z 0000000180abe71c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_k
+ 0001:00abd764       ?__ExceptionPtrCreate@@YAXPEAX@Z 0000000180abe764     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ker
+ 0001:00abd774       ?__ExceptionPtrDestroy@@YAXPEAX@Z 0000000180abe774     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd77c       ?__ExceptionPtrCopy@@YAXPEAXPEBX@Z 0000000180abe77c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_k
+ 0001:00abd7a8       ?__ExceptionPtrAssign@@YAXPEAXPEBX@Z 0000000180abe7a8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt
+ 0001:00abd7b0       ?__ExceptionPtrToBool@@YA_NPEBX@Z 0000000180abe7b0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd7b8       ?__ExceptionPtrCurrentException@@YAXPEAX@Z 0000000180abe7b8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libc
+ 0001:00abd840       ?__ExceptionPtrRethrow@@YAXPEBX@Z 0000000180abe840     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd9c4       ?__ExceptionPtrCopyException@@YAXPEAXPEBX1@Z 0000000180abe9c4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\li
+ 0001:00abd9f0       ?_CallMemberFunction0@@YAXQEAX0@Z 0000000180abe9f0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ke
+ 0001:00abd9f4       ?_CallMemberFunction1@@YAXQEAX00@Z 0000000180abe9f4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_k
+ 0001:00abda00       ?_CallMemberFunction2@@YAXQEAX00H@Z 0000000180abea00     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_
+ 0001:00abdb48       ??1?$shared_ptr@$$CBU_EXCEPTION_RECORD@@@std@@QEAA@XZ 0000000180abeb48     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_b
+ 0001:00abdb98       ??4?$shared_ptr@$$CBU_EXCEPTION_RECORD@@@std@@QEAAAEAV01@AEBV01@@Z 0000000180abeb98     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\
+ 0001:00abdc30       ??4?$shared_ptr@$$CBU_EXCEPTION_RECORD@@@std@@QEAAAEAV01@$$QEAV01@@Z 0000000180abec30     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\st
+ 0001:00abdcc8       ??_G?$shared_ptr@$$CBU_EXCEPTION_RECORD@@@std@@QEAAPEAXI@Z 0000000180abecc8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\
+ 0001:00abdf58       __sanitizer_annotate_contiguous_container_default 0000000180abef58     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\
+ 0001:00abdf58       _guard_check_icall_nop     0000000180abef58     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abdf58       _initialize_invalid_parameter_handler 0000000180abef58     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcx
+ 0001:00abdf58       _initialize_denormal_control 0000000180abef58     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr
+ 0001:00abdf58       __sanitizer_annotate_contiguous_container_default 0000000180abef58     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\
+ 0001:00abe228       ?uncaught_exceptions@std@@YAHXZ 0000000180abf228     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kern
+ 0001:00abe230       _Cnd_wait                  0000000180abf230     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe278       _Cnd_broadcast             0000000180abf278     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe290       _Cnd_signal                0000000180abf290     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe2a8       _Cnd_register_at_thread_exit 0000000180abf2a8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel3
+ 0001:00abe3ac       _Cnd_unregister_at_thread_exit 0000000180abf3ac     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kerne
+ 0001:00abe458       _Cnd_do_broadcast_at_thread_exit 0000000180abf458     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_ker
+ 0001:00abe550       _Thrd_sleep_for            0000000180abf550     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe558       _Cnd_timedwait_for_impl    0000000180abf558     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe5f0       _Cnd_timedwait_for_unchecked 0000000180abf5f0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel3
+ 0001:00abe5f8       _Tolower                   0000000180abf5f8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe728       _Getctype                  0000000180abf728     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe7f0       _Getcvt                    0000000180abf7f0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe898       _Mtx_lock                  0000000180abf898     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe8a0       _Mtx_trylock               0000000180abf8a0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abe8c4       _Mtx_unlock                0000000180abf8c4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abea1c       _Xtime_get_ticks           0000000180abfa1c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abea4c       _Timespec64_get_sys        0000000180abfa4c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abea88       _Query_perf_counter        0000000180abfa88     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abeaa4       _Query_perf_frequency      0000000180abfaa4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abead0       _Stollx                    0000000180abfad0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abebc4       _Stolx                     0000000180abfbc4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abeca4       _Stoullx                   0000000180abfca4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abee90       _Stoulx                    0000000180abfe90     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:002df660       ?dtor$24@?0??cover_art_init@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 00000001802e0660     src_hos
+ 0001:002dfde0       ?dtor$128@?0??cover_art_request@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0I@Z@4HA 00000001802e0de0     s
+ 0001:002dfe20       ?dtor$129@?0??cover_art_request@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0I@Z@4HA 00000001802e0e20     s
+ 0001:002dfe60       ?dtor$132@?0??cover_art_request@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0I@Z@4HA 00000001802e0e60     s
+ 0001:002dfea0       ?dtor$133@?0??cover_art_request@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0I@Z@4HA 00000001802e0ea0     s
+ 0001:002dfee0       ?dtor$134@?0??cover_art_request@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0I@Z@4HA 00000001802e0ee0     s
+ 0001:002dff20       ?dtor$135@?0??cover_art_request@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0I@Z@4HA 00000001802e0f20     s
+ 0001:002dff60       ?dtor$136@?0??cover_art_request@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0I@Z@4HA 00000001802e0f60     s
+ 0001:002dffa0       ?lower_key@?A0xFB01BE67@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z 00000001802e0fa0     src_host_c
+ 0001:002e0080       ?dtor$13@?0??lower_key@?A0xFB01BE67@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802e108
+ 0001:002e00b0       ?try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z 00000001802e10b0     sr
+ 0001:002e0fc0       ?dtor$122@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1010       ?dtor$123@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1050       ?dtor$124@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1090       ?dtor$125@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e10d0       ?dtor$126@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1110       ?dtor$127@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1150       ?dtor$235@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1190       ?dtor$236@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e11d0       ?dtor$237@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1210       ?dtor$238@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1250       ?dtor$239@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1290       ?dtor$240@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e12d0       ?dtor$247@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1310       ?dtor$248@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e1360       ?dtor$249@?0??try_load_local_cover@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 000000
+ 0001:002e13a0       ?try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z 00000001802e23a0     src
+ 0001:002e2160       ?dtor$101@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e21b0       ?dtor$102@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e21f0       ?dtor$103@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e2230       ?dtor$104@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e2270       ?dtor$105@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e22b0       ?dtor$213@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e22f0       ?dtor$214@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e2330       ?dtor$215@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e2370       ?dtor$216@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e23b0       ?dtor$217@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e23f0       ?dtor$218@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e2430       ?dtor$225@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e2470       ?dtor$226@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e24c0       ?dtor$227@?0??try_load_local_hero@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z@4HA 0000000
+ 0001:002e2500       ?push_back@?$deque@Ufetch_job@?A0xFB01BE67@longan@@V?$allocator@Ufetch_job@?A0xFB01BE67@longan@@@std@@@std@@QEAAX$$QEAUfetch_job@?A0xFB01BE
+ 0001:002e27e0       ?cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ 00000001802e37e0     src_host_cover_art.2945907769.obj
+ 0001:002e3cf2       $ehgcr_20_258              00000001802e4cf2     src_host_cover_art.2945907769.obj
+ 0001:002e4fa2       $ehgcr_20_465              00000001802e5fa2     src_host_cover_art.2945907769.obj
+ 0001:002e7240       ?dtor$847@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8240     src_host_cover_art.2945907769.obj
+ 0001:002e72c0       ?dtor$848@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e82c0     src_host_cover_art.2945907769.obj
+ 0001:002e7340       ?dtor$849@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8340     src_host_cover_art.2945907769.obj
+ 0001:002e73d0       ?dtor$852@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e83d0     src_host_cover_art.2945907769.obj
+ 0001:002e7460       ?dtor$855@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8460     src_host_cover_art.2945907769.obj
+ 0001:002e74f0       ?dtor$858@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e84f0     src_host_cover_art.2945907769.obj
+ 0001:002e7580       ?dtor$861@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8580     src_host_cover_art.2945907769.obj
+ 0001:002e7600       ?dtor$862@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8600     src_host_cover_art.2945907769.obj
+ 0001:002e7690       ?dtor$865@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8690     src_host_cover_art.2945907769.obj
+ 0001:002e7710       ?dtor$866@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8710     src_host_cover_art.2945907769.obj
+ 0001:002e7790       ?dtor$867@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8790     src_host_cover_art.2945907769.obj
+ 0001:002e7810       ?dtor$868@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8810     src_host_cover_art.2945907769.obj
+ 0001:002e7890       ?dtor$869@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8890     src_host_cover_art.2945907769.obj
+ 0001:002e7910       ?dtor$870@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8910     src_host_cover_art.2945907769.obj
+ 0001:002e7990       ?dtor$871@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8990     src_host_cover_art.2945907769.obj
+ 0001:002e7a10       ?catch$872@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8a10     src_host_cover_art.2945907769.obj
+ 0001:002e7aa0       ?dtor$874@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8aa0     src_host_cover_art.2945907769.obj
+ 0001:002e7b30       ?dtor$877@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8b30     src_host_cover_art.2945907769.obj
+ 0001:002e7bb0       ?dtor$878@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8bb0     src_host_cover_art.2945907769.obj
+ 0001:002e7c30       ?dtor$879@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8c30     src_host_cover_art.2945907769.obj
+ 0001:002e7cb0       ?dtor$880@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8cb0     src_host_cover_art.2945907769.obj
+ 0001:002e7d40       ?dtor$883@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8d40     src_host_cover_art.2945907769.obj
+ 0001:002e7dd0       ?dtor$886@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8dd0     src_host_cover_art.2945907769.obj
+ 0001:002e7e60       ?catch$889@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8e60     src_host_cover_art.2945907769.obj
+ 0001:002e7ee0       ?dtor$979@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8ee0     src_host_cover_art.2945907769.obj
+ 0001:002e7f60       ?dtor$980@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8f60     src_host_cover_art.2945907769.obj
+ 0001:002e7fe0       ?dtor$981@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e8fe0     src_host_cover_art.2945907769.obj
+ 0001:002e8060       ?dtor$982@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9060     src_host_cover_art.2945907769.obj
+ 0001:002e80e0       ?dtor$983@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e90e0     src_host_cover_art.2945907769.obj
+ 0001:002e8160       ?dtor$984@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9160     src_host_cover_art.2945907769.obj
+ 0001:002e81e0       ?dtor$985@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e91e0     src_host_cover_art.2945907769.obj
+ 0001:002e8260       ?dtor$986@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9260     src_host_cover_art.2945907769.obj
+ 0001:002e82e0       ?dtor$987@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e92e0     src_host_cover_art.2945907769.obj
+ 0001:002e8370       ?dtor$988@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9370     src_host_cover_art.2945907769.obj
+ 0001:002e83f0       ?dtor$989@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e93f0     src_host_cover_art.2945907769.obj
+ 0001:002e8470       ?dtor$990@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9470     src_host_cover_art.2945907769.obj
+ 0001:002e84f0       ?dtor$991@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e94f0     src_host_cover_art.2945907769.obj
+ 0001:002e8570       ?dtor$992@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9570     src_host_cover_art.2945907769.obj
+ 0001:002e85f0       ?dtor$993@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e95f0     src_host_cover_art.2945907769.obj
+ 0001:002e8670       ?dtor$994@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9670     src_host_cover_art.2945907769.obj
+ 0001:002e86f0       ?dtor$995@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e96f0     src_host_cover_art.2945907769.obj
+ 0001:002e8770       ?dtor$996@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9770     src_host_cover_art.2945907769.obj
+ 0001:002e87f0       ?dtor$997@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e97f0     src_host_cover_art.2945907769.obj
+ 0001:002e8940       ?dtor$1009@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9940     src_host_cover_art.2945907769.obj
+ 0001:002e89c0       ?dtor$1010@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e99c0     src_host_cover_art.2945907769.obj
+ 0001:002e8a40       ?dtor$1011@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9a40     src_host_cover_art.2945907769.obj
+ 0001:002e8ac0       ?dtor$1012@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9ac0     src_host_cover_art.2945907769.obj
+ 0001:002e8b40       ?dtor$1013@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9b40     src_host_cover_art.2945907769.obj
+ 0001:002e8be0       ?dtor$1014@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9be0     src_host_cover_art.2945907769.obj
+ 0001:002e8c60       ?dtor$1015@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9c60     src_host_cover_art.2945907769.obj
+ 0001:002e8ce0       ?dtor$1016@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9ce0     src_host_cover_art.2945907769.obj
+ 0001:002e8d70       ?dtor$1017@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9d70     src_host_cover_art.2945907769.obj
+ 0001:002e8e70       ?dtor$1026@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9e70     src_host_cover_art.2945907769.obj
+ 0001:002e8ef0       ?dtor$1027@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9ef0     src_host_cover_art.2945907769.obj
+ 0001:002e8f90       ?dtor$1028@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802e9f90     src_host_cover_art.2945907769.obj
+ 0001:002e9010       ?dtor$1029@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea010     src_host_cover_art.2945907769.obj
+ 0001:002e9090       ?dtor$1030@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea090     src_host_cover_art.2945907769.obj
+ 0001:002e9110       ?dtor$1031@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea110     src_host_cover_art.2945907769.obj
+ 0001:002e9220       ?dtor$1040@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea220     src_host_cover_art.2945907769.obj
+ 0001:002e9360       ?dtor$1052@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea360     src_host_cover_art.2945907769.obj
+ 0001:002e93e0       ?dtor$1053@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea3e0     src_host_cover_art.2945907769.obj
+ 0001:002e9460       ?dtor$1054@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea460     src_host_cover_art.2945907769.obj
+ 0001:002e94f0       ?dtor$1055@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea4f0     src_host_cover_art.2945907769.obj
+ 0001:002e9570       ?dtor$1056@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea570     src_host_cover_art.2945907769.obj
+ 0001:002e95f0       ?dtor$1057@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea5f0     src_host_cover_art.2945907769.obj
+ 0001:002e9670       ?dtor$1058@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea670     src_host_cover_art.2945907769.obj
+ 0001:002e9700       ?dtor$1059@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea700     src_host_cover_art.2945907769.obj
+ 0001:002e9790       ?dtor$1060@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea790     src_host_cover_art.2945907769.obj
+ 0001:002e9810       ?dtor$1061@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@4HA 00000001802ea810     src_host_cover_art.2945907769.obj
+ 0001:002e9d70       ?dtor$39@?0??cover_art_request_portrait@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@I@Z@4HA 00000001802ead7
+ 0001:002e9db0       ?dtor$73@?0??cover_art_request_portrait@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@I@Z@4HA 00000001802eadb
+ 0001:002e9df0       ?dtor$80@?0??cover_art_request_portrait@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@I@Z@4HA 00000001802eadf
+ 0001:002e9e30       ?dtor$81@?0??cover_art_request_portrait@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@I@Z@4HA 00000001802eae3
+ 0001:002e9e70       ?dtor$82@?0??cover_art_request_portrait@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@I@Z@4HA 00000001802eae7
+ 0001:002e9eb0       ?dtor$91@?0??cover_art_request_portrait@longan@@YAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@I@Z@4HA 00000001802eaeb
+ 0001:002e9ef0       ?try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z 00000001802eaef0     
+ 0001:002ea780       ?dtor$20@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 00000
+ 0001:002ea7d0       ?dtor$120@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000
+ 0001:002ea810       ?dtor$121@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000
+ 0001:002ea860       ?dtor$122@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000
+ 0001:002ea8b0       ?dtor$123@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000
+ 0001:002ea900       ?dtor$124@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000
+ 0001:002ea9d0       ?dtor$138@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000
+ 0001:002eaac0       ?dtor$149@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000
+ 0001:002eab00       ?dtor$150@?0??try_load_local_portrait@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 0000
+ 0001:002eb190       ?dtor$58@?0??cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z@4HA 00000001802ec19
+ 0001:002eb1d0       ?dtor$59@?0??cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z@4HA 00000001802ec1d
+ 0001:002eb210       ?dtor$60@?0??cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z@4HA 00000001802ec21
+ 0001:002eb250       ?dtor$61@?0??cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z@4HA 00000001802ec25
+ 0001:002eb2a0       ?dtor$93@?0??cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z@4HA 00000001802ec2a
+ 0001:002eb2e0       ?dtor$106@?0??cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z@4HA 00000001802ec2
+ 0001:002eb330       ?dtor$107@?0??cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z@4HA 00000001802ec3
+ 0001:002eb370       ?dtor$108@?0??cover_art_save_bytes@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEBE_K@Z@4HA 00000001802ec3
+ 0001:002eb3b0       ?decode_to_bgra@?A0xFB01BE67@longan@@YA_NPEBE_KPEAV?$vector@EV?$allocator@E@std@@@std@@PEAI3@Z 00000001802ec3b0     src_host_cover_art.2945
+ 0001:002eb580       ?sanitize_key@?A0xFB01BE67@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z 00000001802ec580     src_hos
+ 0001:002eb7e0       ?dtor$41@?0??sanitize_key@?A0xFB01BE67@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802e
+ 0001:002eb810       ??A?$unordered_map@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@Ucover_entry@?A0xFB01BE67@longan@@U?$hash@V?$basic_string@
+ 0001:002ebfa0       ?dtor$106@?0???A?$unordered_map@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@Ucover_entry@?A0xFB01BE67@longan@@U?$hash@V?$
+ 0001:002ec350       ?dtor$53@?0??cover_art_get_bgra@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allocator@E@s
+ 0001:002ec700       ?dtor$53@?0??cover_art_get_portrait_bgra@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allo
+ 0001:002ecc80       ?dtor$90@?0??cover_art_get_hero_bgra@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allocato
+ 0001:002eccc0       ?dtor$91@?0??cover_art_get_hero_bgra@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allocato
+ 0001:002ed5e0       ?dtor$87@?0??cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802ee5e0  
+ 0001:002ed620       ?dtor$88@?0??cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802ee620  
+ 0001:002ed660       ?dtor$89@?0??cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802ee660  
+ 0001:002ed6a0       ?dtor$126@?0??cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802ee6a0 
+ 0001:002ed6e0       ?dtor$127@?0??cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802ee6e0 
+ 0001:002ed720       ?dtor$128@?0??cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802ee720 
+ 0001:002ed760       ?dtor$129@?0??cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802ee760 
+ 0001:002ed7a0       ?dtor$144@?0??cover_art_disk_path@longan@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBV23@@Z@4HA 00000001802ee7a0 
+ 0001:002ed7e0       ??1?$list@U?$pair@$$CBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@Ucover_entry@?A0xFB01BE67@longan@@@std@@V?$allocator@U?
+ 0001:002ed840       ??$destroy@U?$pair@$$CBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@Ucover_entry@?A0xFB01BE67@longan@@@std@@@?$_Default_al
+ 0001:002ed960       ?read_file_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allocator@E@std
+ 0001:002edaf0       ?store_decoded_entry@?A0xFB01BE67@longan@@YAXAEAV?$unordered_map@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@Ucover_entry
+ 0001:002edd30       ?dtor$30@?0??store_decoded_entry@?A0xFB01BE67@longan@@YAXAEAV?$unordered_map@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+ 0001:002edd60       ?dtor$39@?0??store_decoded_entry@?A0xFB01BE67@longan@@YAXAEAV?$unordered_map@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+ 0001:002edd90       ?dtor$40@?0??store_decoded_entry@?A0xFB01BE67@longan@@YAXAEAV?$unordered_map@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+ 0001:002eddc0       ?http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allocator@E@std@
+ 0001:002ee19d       $ehgcr_59_44               00000001802ef19d     src_host_cover_art.2945907769.obj
+ 0001:002ee220       ?dtor$83@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allo
+ 0001:002ee250       ?dtor$84@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allo
+ 0001:002ee290       ?dtor$87@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allo
+ 0001:002ee2d0       ?dtor$90@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allo
+ 0001:002ee300       ?dtor$91@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allo
+ 0001:002ee340       ?dtor$94@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allo
+ 0001:002ee380       ?dtor$97@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$allo
+ 0001:002ee3c0       ?dtor$100@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$all
+ 0001:002ee400       ?dtor$103@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$all
+ 0001:002ee430       ?dtor$104@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$all
+ 0001:002ee470       ?dtor$107@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$all
+ 0001:002ee4b0       ?catch$110@?0??http_get_bytes@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV?$vector@EV?$al
+ 0001:002ee4e0       ?http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z 00000001802ef4e0     src
+ 0001:002ee715       $ehgcr_66_84               00000001802ef715     src_host_cover_art.2945907769.obj
+ 0001:002ee900       ?dtor$13@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002ee930       ?dtor$33@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002ee970       ?dtor$36@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002ee9b0       ?dtor$39@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002ee9e0       ?dtor$85@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002eea10       ?dtor$86@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002eea40       ?dtor$87@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002eea80       ?dtor$90@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002eeac0       ?dtor$93@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002eeb00       ?dtor$96@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 00000001
+ 0001:002eeb40       ?catch$99@?0??http_get_text@?A0xFB01BE67@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PEAV23@@Z@4HA 0000000
+ 0001:002eec50       ??R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ 00000001802efc50     src_host_cover_art.2945907769.obj
+ 0001:002ef42d       $ehgcr_74_147              00000001802f042d     src_host_cover_art.2945907769.obj
+ 0001:002ef4f0       ?dtor$46@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f04f0     src_host_cover_art.29
+ 0001:002ef530       ?dtor$70@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0530     src_host_cover_art.29
+ 0001:002ef570       ?dtor$92@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0570     src_host_cover_art.29
+ 0001:002ef5b0       ?dtor$93@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f05b0     src_host_cover_art.29
+ 0001:002ef5f0       ?dtor$94@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f05f0     src_host_cover_art.29
+ 0001:002ef630       ?dtor$95@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0630     src_host_cover_art.29
+ 0001:002ef670       ?dtor$96@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0670     src_host_cover_art.29
+ 0001:002ef6b0       ?dtor$97@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f06b0     src_host_cover_art.29
+ 0001:002ef6f0       ?dtor$113@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f06f0     src_host_cover_art.2
+ 0001:002ef730       ?dtor$114@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0730     src_host_cover_art.2
+ 0001:002ef770       ?dtor$130@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0770     src_host_cover_art.2
+ 0001:002ef7b0       ?dtor$131@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f07b0     src_host_cover_art.2
+ 0001:002ef7f0       ?dtor$132@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f07f0     src_host_cover_art.2
+ 0001:002ef830       ?dtor$135@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0830     src_host_cover_art.2
+ 0001:002ef880       ?dtor$138@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0880     src_host_cover_art.2
+ 0001:002ef8d0       ?dtor$141@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f08d0     src_host_cover_art.2
+ 0001:002ef920       ?dtor$158@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0920     src_host_cover_art.2
+ 0001:002ef960       ?dtor$159@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0960     src_host_cover_art.2
+ 0001:002ef9a0       ?catch$162@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f09a0     src_host_cover_art.
+ 0001:002ef9e0       ?dtor$163@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f09e0     src_host_cover_art.2
+ 0001:002efa20       ?dtor$164@?0???R<lambda_0>@?0??cover_worker_loop@?A0xFB01BE67@longan@@YAXXZ@QEBA?A?<auto>@@XZ@4HA 00000001802f0a20     src_host_cover_art.2
+ 0001:002efa60       ??1?$_List_node_emplace_op2@V?$allocator@U?$_List_node@U?$pair@$$CBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@Ucover_ent
+ 0001:002efaa0       _GLOBAL__sub_I_cover_art.cpp 00000001802f0aa0     src_host_cover_art.2945907769.obj
+ 0001:002efbc0       ??__Fg_anim@?A0x85AA9A1C@longan@@YAXXZ 00000001802f0bc0     src_host_boot_anim.3608060669.obj
+ 0001:002f0360       ?dtor$19@?0??boot_anim_start@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 00000001802f1360     src_h
+ 0001:002f03b0       ?dtor$70@?0??boot_anim_start@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 00000001802f13b0     src_h
+ 0001:002f0400       ?dtor$71@?0??boot_anim_start@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 00000001802f1400     src_h
+ 0001:002f0450       ?dtor$72@?0??boot_anim_start@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 00000001802f1450     src_h
+ 0001:002f04a0       ?dtor$75@?0??boot_anim_start@longan@@YA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z@4HA 00000001802f14a0     src_h
+ 0001:002f04f0       ?decode_frame_locked@?A0x85AA9A1C@longan@@YA_NI@Z 00000001802f14f0     src_host_boot_anim.3608060669.obj
+ 0001:002f06e0       ?pump_audio_locked@?A0x85AA9A1C@longan@@YAXN@Z 00000001802f16e0     src_host_boot_anim.3608060669.obj
+ 0001:002f08c0       ?release_locked@?A0x85AA9A1C@longan@@YAXXZ 00000001802f18c0     src_host_boot_anim.3608060669.obj
+ 0001:002f0e70       ?dtor$37@?0??boot_anim_get_frame@longan@@YA_N_KPEAV?$vector@EV?$allocator@E@std@@@std@@PEAI2PEA_KPEAM@Z@4HA 00000001802f1e70     src_host_b
+ 0001:002f0ec0       _GLOBAL__sub_I_boot_anim.cpp 00000001802f1ec0     src_host_boot_anim.3608060669.obj
+ 0001:002f14a0       ?dtor$87@?0??parse_console_generation_string@longan@@YA?AW4xbox_console_generation@1@PEBD@Z@4HA 00000001802f24a0     src_host_console_detec
+ 0001:002f14e0       ?dtor$88@?0??parse_console_generation_string@longan@@YA?AW4xbox_console_generation@1@PEBD@Z@4HA 00000001802f24e0     src_host_console_detec
+ 0001:002f1520       ??R<lambda_0>@?0??parse_console_generation_string@longan@@YA?AW4xbox_console_generation@2@PEBD@Z@QEBA?A?<auto>@@V?$basic_string_view@DU?$ch
+ 0001:002f17d0       ?dtor$4@?0??detect_console_generation@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f27d0     src_host_console_detect.272419204
+ 0001:002f1800       ?detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ 00000001802f2800     src_host_console_detect.272419
+ 0001:002f2020       $ehgcr_8_127               00000001802f3020     src_host_console_detect.2724192042.obj
+ 0001:002f24b0       $ehgcr_8_198               00000001802f34b0     src_host_console_detect.2724192042.obj
+ 0001:002f2649       $ehgcr_8_234               00000001802f3649     src_host_console_detect.2724192042.obj
+ 0001:002f2829       $ehgcr_8_280               00000001802f3829     src_host_console_detect.2724192042.obj
+ 0001:002f28a0       ?dtor$8@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f38a0     src_host_consol
+ 0001:002f28e0       ?dtor$16@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f38e0     src_host_conso
+ 0001:002f2930       ?dtor$130@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3930     src_host_cons
+ 0001:002f2980       ?dtor$131@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3980     src_host_cons
+ 0001:002f29d0       ?dtor$134@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f39d0     src_host_cons
+ 0001:002f2a20       ?dtor$137@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3a20     src_host_cons
+ 0001:002f2a70       ?dtor$138@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3a70     src_host_cons
+ 0001:002f2ac0       ?dtor$139@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3ac0     src_host_cons
+ 0001:002f2b10       ?catch$140@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3b10     src_host_con
+ 0001:002f2b50       ?dtor$200@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3b50     src_host_cons
+ 0001:002f2ba0       ?dtor$201@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3ba0     src_host_cons
+ 0001:002f2bf0       ?dtor$202@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3bf0     src_host_cons
+ 0001:002f2c40       ?catch$203@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3c40     src_host_con
+ 0001:002f2c80       ?dtor$228@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3c80     src_host_cons
+ 0001:002f2cd0       ?dtor$229@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3cd0     src_host_cons
+ 0001:002f2d10       ?dtor$230@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3d10     src_host_cons
+ 0001:002f2d60       ?catch$233@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3d60     src_host_con
+ 0001:002f2da0       ?dtor$239@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3da0     src_host_cons
+ 0001:002f2de0       ?dtor$265@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3de0     src_host_cons
+ 0001:002f2e30       ?dtor$268@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3e30     src_host_cons
+ 0001:002f2e80       ?catch$269@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3e80     src_host_con
+ 0001:002f2ed0       ?dtor$281@?0??detect_console_generation_impl@?A0x8BAC2541@longan@@YA?AW4xbox_console_generation@1@XZ@4HA 00000001802f3ed0     src_host_cons
+ 0001:002f32c0       ?dtor$11@?0??get_detected_console_info@longan@@YA?AUconsole_hardware_info@1@XZ@4HA 00000001802f42c0     src_host_console_detect.2724192042.
+ 0001:002f3510       ?dtor$18@?0??apply_console_hardware_profile@longan@@YAXAEBUconsole_hardware_info@1@AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D
+ 0001:002f3720       ?dtor$12@?0???$call_factory_cast@P6A?AUEasClientDeviceInformation@ExchangeActiveSyncProvisioning@Security@Windows@winrt@@AEBUIActivationFac
+ 0001:002f3870       ?dtor$7@?0???$call@P6A?AUEasClientDeviceInformation@ExchangeActiveSyncProvisioning@Security@Windows@winrt@@AEBUIActivationFactory@Foundatio
+ 0001:002f38a0       ?dtor$12@?0???$call@P6A?AUEasClientDeviceInformation@ExchangeActiveSyncProvisioning@Security@Windows@winrt@@AEBUIActivationFactory@Foundati
+ 0001:002f3960       ?dtor$8@?0??__invoke@<lambda_1>@?0???0EasClientDeviceInformation@ExchangeActiveSyncProvisioning@Security@Windows@winrt@@QEAA@XZ@CA?A?<auto>
+ 0001:002f3990       ??__Fg_tls_templates@@YAXXZ 00000001802f4990     src_trt_pe_loader.486609043.obj
+ 0001:002f3a90       ??__Fg_revoked_tls_templates@@YAXXZ 00000001802f4a90     src_trt_pe_loader.486609043.obj
+ 0001:002f4450       ?dtor$27@?0?trt_jvm_diag_override@4HA 00000001802f5450     src_trt_pe_loader.486609043.obj
+ 0001:002f4480       ?diag_reset_internal@?A0x229BD398@@YAXXZ 00000001802f5480     src_trt_pe_loader.486609043.obj
+ 0001:002f4600       ?dtor$11@?0??diag_reset_internal@?A0x229BD398@@YAXXZ@4HA 00000001802f5600     src_trt_pe_loader.486609043.obj
+ 0001:002f4620       ?diag_malloc_wrapper@?A0x229BD398@@YAPEAX_K@Z 00000001802f5620     src_trt_pe_loader.486609043.obj
+ 0001:002f4ba0       ?dtor$23@?0??diag_malloc_wrapper@?A0x229BD398@@YAPEAX_K@Z@4HA 00000001802f5ba0     src_trt_pe_loader.486609043.obj
+ 0001:002f4bd0       ?dtor$39@?0??diag_malloc_wrapper@?A0x229BD398@@YAPEAX_K@Z@4HA 00000001802f5bd0     src_trt_pe_loader.486609043.obj
+ 0001:002f4c00       ?dtor$68@?0??diag_malloc_wrapper@?A0x229BD398@@YAPEAX_K@Z@4HA 00000001802f5c00     src_trt_pe_loader.486609043.obj
+ 0001:002f4c30       ?diag_realloc_wrapper@?A0x229BD398@@YAPEAXPEAX_K@Z 00000001802f5c30     src_trt_pe_loader.486609043.obj
+ 0001:002f5480       ?dtor$87@?0??diag_realloc_wrapper@?A0x229BD398@@YAPEAXPEAX_K@Z@4HA 00000001802f6480     src_trt_pe_loader.486609043.obj
+ 0001:002f54b0       ?dtor$88@?0??diag_realloc_wrapper@?A0x229BD398@@YAPEAXPEAX_K@Z@4HA 00000001802f64b0     src_trt_pe_loader.486609043.obj
+ 0001:002f54e0       ?diag_free_wrapper@?A0x229BD398@@YAXPEAX@Z 00000001802f64e0     src_trt_pe_loader.486609043.obj
+ 0001:002f56e0       ?dtor$20@?0??diag_free_wrapper@?A0x229BD398@@YAXPEAX@Z@4HA 00000001802f66e0     src_trt_pe_loader.486609043.obj
+ 0001:002f5c70       ?dtor$72@?0?trt_jvm_diag_format_allocation@4HA 00000001802f6c70     src_trt_pe_loader.486609043.obj
+ 0001:002f5ca0       ?dtor$75@?0?trt_jvm_diag_format_allocation@4HA 00000001802f6ca0     src_trt_pe_loader.486609043.obj
+ 0001:002f63c0       ?dtor$67@?0?trt_jvm_diag_dump_abort@4HA 00000001802f73c0     src_trt_pe_loader.486609043.obj
+ 0001:002f63f0       ?dtor$70@?0?trt_jvm_diag_dump_abort@4HA 00000001802f73f0     src_trt_pe_loader.486609043.obj
+ 0001:002f74b0       ??R<lambda_2>@?0??trt_jvm_diag_dump_fault@@9@QEBA?A?<auto>@@_KPEA_KPEBD@Z 00000001802f84b0     src_trt_pe_loader.486609043.obj
+ 0001:002f7720       ?dtor$18@?0?trt_tls_registry_slots@4HA 00000001802f8720     src_trt_pe_loader.486609043.obj
+ 0001:002f7e70       ?dtor$142@?0?trt_tls_registry_owner@4HA 00000001802f8e70     src_trt_pe_loader.486609043.obj
+ 0001:002f80d0       ??__Ft_tls_state@@YAXXZ    00000001802f90d0     src_trt_pe_loader.486609043.obj
+ 0001:002f8640       ?dtor$63@?0?trt_guest_tls_register@4HA 00000001802f9640     src_trt_pe_loader.486609043.obj
+ 0001:002f8670       ?dtor$64@?0?trt_guest_tls_register@4HA 00000001802f9670     src_trt_pe_loader.486609043.obj
+ 0001:002f86c0       ?sync_thread_tls_state@@YAXXZ 00000001802f96c0     src_trt_pe_loader.486609043.obj
+ 0001:002f9bb0       ?dtor$318@?0??sync_thread_tls_state@@YAXXZ@4HA 00000001802fabb0     src_trt_pe_loader.486609043.obj
+ 0001:002f9be0       ?dtor$357@?0??sync_thread_tls_state@@YAXXZ@4HA 00000001802fabe0     src_trt_pe_loader.486609043.obj
+ 0001:002f9c10       ?dtor$360@?0??sync_thread_tls_state@@YAXXZ@4HA 00000001802fac10     src_trt_pe_loader.486609043.obj
+ 0001:002fa070       ?bind_native_module_tls@@YAXPEAUHINSTANCE__@@PEAPEAX1@Z 00000001802fb070     src_trt_pe_loader.486609043.obj
+ 0001:002fa0d0       ?ensure_shared_teb@@YAPEAEXZ 00000001802fb0d0     src_trt_pe_loader.486609043.obj
+ 0001:002fa2a0       ?dtor$17@?0??ensure_shared_teb@@YAPEAEXZ@4HA 00000001802fb2a0     src_trt_pe_loader.486609043.obj
+ 0001:002fa5c0       ??__Fg_pe32_traps@@YAXXZ   00000001802fb5c0     src_trt_pe_loader.486609043.obj
+ 0001:002fb500       ?pe32_mod_ieq@@YA_NPEBD0@Z 00000001802fc500     src_trt_pe_loader.486609043.obj
+ 0001:002fbbb0       ?pe32_trap_alloc@@YAHPEBD0GPEAXHPEAI@Z 00000001802fcbb0     src_trt_pe_loader.486609043.obj
+ 0001:002fbf50       ?dtor$43@?0??pe32_trap_alloc@@YAHPEBD0GPEAXHPEAI@Z@4HA 00000001802fcf50     src_trt_pe_loader.486609043.obj
+ 0001:002fc500       ?dtor$44@?0??release_image_mapping@@YA_NPEBUtrt_backend@@PEAUtrt_image@@@Z@4HA 00000001802fd500     src_trt_pe_loader.486609043.obj
+ 0001:002fc530       ?dtor$45@?0??release_image_mapping@@YA_NPEBUtrt_backend@@PEAUtrt_image@@@Z@4HA 00000001802fd530     src_trt_pe_loader.486609043.obj
+ 0001:002fc570       ?dtor$70@?0??release_image_mapping@@YA_NPEBUtrt_backend@@PEAUtrt_image@@@Z@4HA 00000001802fd570     src_trt_pe_loader.486609043.obj
+ 0001:002fc8c0       ?map_pe_for_dll@@YAHPEBUtrt_backend@@PEBUtrt_resolver@@PEBE_KPEAPEAUtrt_image@@PEAPEBU3@_N@Z 00000001802fd8c0     src_trt_pe_loader.4866090
+ 0001:002fe390       ?dtor$257@?0??map_pe_for_dll@@YAHPEBUtrt_backend@@PEBUtrt_resolver@@PEBE_KPEAPEAUtrt_image@@PEAPEBU3@_N@Z@4HA 00000001802ff390     src_trt_
+ 0001:00aaf4f0       mint_type                  0000000180ab04f0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00aaf5d0       handle_branch              0000000180ab05d0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00aaf7c0       one_arg_branch             0000000180ab07c0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00aaf880       two_arg_branch             0000000180ab0880     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00aafb40       interp_add_ins_explicit    0000000180ab0b40     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00aafba0       binary_arith_op            0000000180ab0ba0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00aafea0       shift_op                   0000000180ab0ea0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00aaffb0       unary_arith_op             0000000180ab0fb0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab0070       interp_ldc_i4_get_const    0000000180ab1070     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab0120       interp_emit_ldobj          0000000180ab1120     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab02c0       move_stack                 0000000180ab12c0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab03b0       interp_method_check_inlining 0000000180ab13b0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp
+ 0001:00ab04b0       interp_inline_method       0000000180ab14b0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab07b0       interp_handle_isinst       0000000180ab17b0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab0930       interp_field_from_token    0000000180ab1930     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab0a10       interp_emit_ldsflda        0000000180ab1a10     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab0cb0       interp_emit_sfld_access    0000000180ab1cb0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab1160       interp_emit_stobj          0000000180ab2160     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab1340       interp_icall_op_for_sig    0000000180ab2340     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab1ef0       interp_generate_mae_throw  0000000180ab2ef0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab22b0       get_bb                     0000000180ab32b0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab2380       interp_handle_intrinsics   0000000180ab3380     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab3bc0       interp_constrained_box     0000000180ab4bc0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab3f60       interp_generate_bie_throw  0000000180ab4f60     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab4060       jit_call_supported         0000000180ab5060     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab4160       mono_class_get_magic_index 0000000180ab5160     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab41b0       emit_store_value_as_local  0000000180ab51b0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab4380       interp_emit_ldelema        0000000180ab5380     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab4580       interp_insert_ins          0000000180ab5580     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab4630       interp_get_ldind_for_mt    0000000180ab5630     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab4670       interp_type_as_ptr         0000000180ab5670     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab46c0       get_interp_local_offset    0000000180ab56c0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_interp_t
+ 0001:00ab4780       recursively_make_pred_seq_points 0000000180ab5780     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_in
+ 0001:00ab4f20       insert_breakpoint          0000000180ab5f20     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab55e0       collect_domain_bp          0000000180ab65e0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab5750       remove_breakpoint          0000000180ab6750     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab5ba0       mono_de_ss_req_release     0000000180ab6ba0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab61d0       get_top_method_ji          0000000180ab71d0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab62c0       mono_de_ss_update          0000000180ab72c0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab67f0       mono_de_ss_start           0000000180ab77f0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab78f0       ss_bp_add_one              0000000180ab88f0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7aa0       is_last_non_empty          0000000180ab8aa0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7b90       ss_bp_eq                   0000000180ab8b90     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab7bb0       ss_bp_hash                 0000000180ab8bb0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab87d0       dump_thread_state          0000000180ab97d0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_mini_debugger
+ 0001:00ab91e0       sgen_qsort_rec             0000000180aba1e0     libmonosgen-uwp:_home_runner_.cache_tiramisu_mono-uwp_src_mono-6.8.0.105_mono_sgen_sgen-qso
+ 0001:00abc0e8       ??__Einitlocks@std@@YAXXZ  0000000180abd0e8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abc108       ??__E_Fac_tidy_reg@std@@YAXXZ 0000000180abd108     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel
+ 0001:00abc114       ??__Eclassic_locale@std@@YAXXZ 0000000180abd114     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kerne
+ 0001:00abc120       ??__E?$_Immortalize_impl@V?$_ExceptionPtr_static@Vbad_exception@std@@@?A0x6e02efe5@@@?A0x6e02efe5@@YAXXZ 0000000180abd120     libcpmt:D:\a\
+ 0001:00abc170       ??__E?$_Immortalize_impl@V?$_ExceptionPtr_static@Vbad_alloc@std@@@?A0x6e02efe5@@@?A0x6e02efe5@@YAXXZ 0000000180abd170     libcpmt:D:\a\_wor
+ 0001:00abc1c0       ??__Einitlocks@std@@YAXXZ  0000000180abd1c0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abc1e0       ??__Einit_atexit@@YAXXZ    0000000180abd1e0     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abc3b0       $$000000                   0000000180abd3b0     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abc490       $$000000                   0000000180abd490     libcmt:D:\a\_work\1\s\Intermediate\crt\vcstartup\build\mt\libcmt_mt_kernel32.vcxproj\objr\a
+ 0001:00abce6c       tidy_global                0000000180abde6c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
+ 0001:00abda10       ?_PopulateCppExceptionRecord@?A0x6e02efe5@@YAXAEAU_EXCEPTION_RECORD@@QEBXPEBU_s_ThrowInfo@@@Z 0000000180abea10     libcpmt:D:\a\_work\1\s\I
+ 0001:00abdaac       ?_CopyExceptionObject@?A0x6e02efe5@@YAXPEAXPEBXQEBU_s_CatchableType@@_K@Z 0000000180abeaac     libcpmt:D:\a\_work\1\s\Intermediate\crt\gith
+ 0001:00abdd44       ?_Destroy@_ExceptionPtr_normal@?A0x6e02efe5@@EEAAXXZ 0000000180abed44     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_ba
+ 0001:00abddd4       ?_Delete_this@_ExceptionPtr_normal@?A0x6e02efe5@@EEAAXXZ 0000000180abedd4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\st
+ 0001:00abdde4       ??_G_ExceptionPtr_normal@?A0x6e02efe5@@UEAAPEAXI@Z 0000000180abede4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base
+ 0001:00abde08       ?_Assign_seh_exception_ptr_from_record@?A0x6e02efe5@@YAXAEAV?$shared_ptr@$$CBU_EXCEPTION_RECORD@@@std@@AEBU_EXCEPTION_RECORD@@QEAX@Z 000000
+ 0001:00abdf58       ?_Destroy@?$_ExceptionPtr_static@Vbad_alloc@std@@@?A0x6e02efe5@@EEAAXXZ 0000000180abef58     libcpmt:D:\a\_work\1\s\Intermediate\crt\github
+ 0001:00abdf58       ?_Delete_this@?$_ExceptionPtr_static@Vbad_alloc@std@@@?A0x6e02efe5@@EEAAXXZ 0000000180abef58     libcpmt:D:\a\_work\1\s\Intermediate\crt\gi
+ 0001:00abdf58       ?_Destroy@?$_ExceptionPtr_static@Vbad_exception@std@@@?A0x6e02efe5@@EEAAXXZ 0000000180abef58     libcpmt:D:\a\_work\1\s\Intermediate\crt\gi
+ 0001:00abdf58       ?_Delete_this@?$_ExceptionPtr_static@Vbad_exception@std@@@?A0x6e02efe5@@EEAAXXZ 0000000180abef58     libcpmt:D:\a\_work\1\s\Intermediate\cr
+ 0001:00abdf5c       ??1?$_ExceptionPtr_static@Vbad_alloc@std@@@?A0x6e02efe5@@UEAA@XZ 0000000180abef5c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\ms
+ 0001:00abdf8c       ??_G?$_ExceptionPtr_static@Vbad_alloc@std@@@?A0x6e02efe5@@UEAAPEAXI@Z 0000000180abef8c     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\s
+ 0001:00abdfe0       ?_Assign_cpp_exception_ptr_from_record@?A0x6e02efe5@@YAXAEAV?$shared_ptr@$$CBU_EXCEPTION_RECORD@@@std@@AEBUEHExceptionRecord@@@Z 0000000180
+ 0001:00abe1a4       ??1?$_ExceptionPtr_static@Vbad_exception@std@@@?A0x6e02efe5@@UEAA@XZ 0000000180abf1a4     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\st
+ 0001:00abe1d4       ??_G?$_ExceptionPtr_static@Vbad_exception@std@@@?A0x6e02efe5@@UEAAPEAXI@Z 0000000180abf1d4     libcpmt:D:\a\_work\1\s\Intermediate\crt\gith
+ 0001:00abe8e8       mtx_do_lock                0000000180abf8e8     libcpmt:D:\a\_work\1\s\Intermediate\crt\github\stl\msbuild\stl_base\mt\libcpmt_mt_kernel32.
