@@ -106,6 +106,8 @@ constexpr u64 kDiagJvmEntry = 0xa7f800ull;
 constexpr u64 kDiagRmtFaultRva = 0x80c4a0ull;
 constexpr u64 kDiagDictionaryFaultRva = 0x37e0e1ull;
 constexpr size_t kDiagInflightSize = 128;
+constexpr size_t kDiagStackMaxBytes = 4096;
+constexpr size_t kDiagStackChunkWords = 32;
 
 enum DiagAllocState {
   DIAG_ALLOC_EMPTY = 0,
@@ -140,6 +142,9 @@ struct DiagInflightEntry {
   u64 size;
   u64 caller;
   u64 frames[4];
+  u64 stack_start;
+  u32 stack_bytes;
+  u32 stack_candidates;
   u32 tid;
   bool active;
 };
@@ -210,14 +215,56 @@ DiagAllocEntry* diag_find_tracked_locked(const void* ptr) {
              : nullptr;
 }
 
-void diag_capture_frames(u64 frames[4]) {
-  frames[0] = frames[1] = frames[2] = frames[3] = 0;
-#if defined(_WIN32)
-  void* raw[4] = {};
-  const USHORT count = RtlCaptureStackBackTrace(1, 4, raw, nullptr);
-  for (USHORT i = 0; i < count && i < 4; ++i)
-    frames[i] = (u64)(uintptr_t)raw[i];
-#endif
+bool diag_read_u64(u64 address, u64* out);
+
+bool diag_pc_in_jvm(u64 pc) {
+  const trt_image* image = g_diag_image;
+  if (!image || !image->base || !pc) return false;
+  const u64 base = (u64)(uintptr_t)image->base;
+  return pc >= base && pc - base < image->size_of_image;
+}
+
+bool diag_call_site_valid(u64 pc) {
+  if (!diag_pc_in_jvm(pc)) return false;
+  const u64 base = (u64)(uintptr_t)g_diag_image->base;
+  if (pc - base < 8) return false;
+  u64 raw = 0;
+  if (!diag_read_u64(pc - 8, &raw)) return false;
+  u8 bytes[8];
+  memcpy(bytes, &raw, sizeof(bytes));
+  for (size_t back = 2; back <= 8; ++back) {
+    const size_t pos = 8 - back;
+    size_t prefix = pos;
+    while (prefix < 8 && bytes[prefix] >= 0x40 && bytes[prefix] <= 0x4f) ++prefix;
+    if (prefix >= 8 || prefix - pos > 1 || prefix + 1 >= 8) continue;
+    if (bytes[prefix] == 0xe8) {
+      if (prefix - pos + 5 == back) return true;
+      continue;
+    }
+    if (bytes[prefix] != 0xff) continue;
+    const u8 modrm = bytes[prefix + 1];
+    if (((modrm >> 3) & 7) != 2) continue;
+    const unsigned mod = modrm >> 6;
+    const unsigned rm = modrm & 7;
+    size_t length = prefix - pos + 2;
+    if (rm == 4) {
+      if (prefix + 2 >= 8) continue;
+      ++length;
+    }
+    if (mod == 1) ++length;
+    else if (mod == 2) length += 4;
+    else if (rm == 5) length += 4;
+    if (rm == 4 && mod == 0 && (bytes[prefix + 2] & 7) == 5) length += 4;
+    if (length == back) return true;
+  }
+  return false;
+}
+
+void diag_capture_frames(u64 frames[4], u64 caller) {
+  trt_jvm_diag_stack_capture capture{};
+  trt_jvm_diag_capture_stack((u64)(uintptr_t)__builtin_frame_address(0), 0,
+                             caller, &capture);
+  memcpy(frames, capture.frames, sizeof(capture.frames));
 }
 
 void diag_insert_allocated_locked(const void* ptr, u64 caller, u32 tid) {
@@ -265,7 +312,7 @@ void diag_mark_freed(const void* ptr, u64 caller, u32 tid) {
   std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
   DiagAllocEntry* entry = diag_find_tracked_locked(ptr);
   if (!entry || entry->state != DIAG_ALLOC_ALLOCATED) return;
-  diag_capture_frames(entry->free_frames);
+  diag_capture_frames(entry->free_frames, caller);
   entry->state = DIAG_ALLOC_FREED;
   entry->free_seq = ++g_diag_seq;
   entry->free_caller = caller;
@@ -284,7 +331,7 @@ void diag_realloc_begin(const void* ptr, u64 caller, u32 tid,
   guard->entry = *entry;
   guard->active = true;
   entry->state = DIAG_ALLOC_REALLOCATING;
-  diag_capture_frames(guard->frames);
+  diag_capture_frames(guard->frames, caller);
 }
 
 void diag_realloc_end(const void* ptr, void* result, size_t size,
@@ -335,7 +382,8 @@ void diag_realloc_end(const void* ptr, void* result, size_t size,
 }
 
 void diag_inflight_begin(size_t size, u64 caller, u32 tid,
-                         const u64 frames[4], DiagInflightGuard* guard) {
+                         const trt_jvm_diag_stack_capture* capture,
+                         DiagInflightGuard* guard) {
   memset(guard, 0, sizeof(*guard));
   guard->slot = kDiagInflightSize;
   std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
@@ -346,7 +394,10 @@ void diag_inflight_begin(size_t size, u64 caller, u32 tid,
     entry.seq = ++g_diag_inflight_seq;
     entry.size = size;
     entry.caller = caller;
-    memcpy(entry.frames, frames, sizeof(entry.frames));
+    memcpy(entry.frames, capture->frames, sizeof(entry.frames));
+    entry.stack_start = capture->start;
+    entry.stack_bytes = capture->bytes;
+    entry.stack_candidates = capture->candidates;
     entry.tid = tid;
     entry.active = true;
     guard->slot = slot;
@@ -419,10 +470,11 @@ void diag_reset_internal() {
 void* TRT_GUEST_ABI diag_malloc_wrapper(size_t size) {
   const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
   const u32 tid = trt_GetCurrentThreadId();
-  u64 frames[4];
-  diag_capture_frames(frames);
+  trt_jvm_diag_stack_capture capture{};
+  trt_jvm_diag_capture_stack((u64)(uintptr_t)__builtin_frame_address(0), 0,
+                             caller, &capture);
   DiagInflightGuard guard;
-  diag_inflight_begin(size, caller, tid, frames, &guard);
+  diag_inflight_begin(size, caller, tid, &capture, &guard);
   void* result = g_diag_malloc(size);
   diag_inflight_end(&guard);
   if (result && size == 16) diag_mark_allocated(result, caller, tid);
@@ -461,6 +513,64 @@ bool diag_read_u64(u64 address, u64* out) {
   return true;
 }
 
+}
+
+extern "C" int trt_jvm_diag_capture_stack(u64 stack_pointer, u64 stack_high,
+                                           u64 caller,
+                                           trt_jvm_diag_stack_capture* out) {
+  if (!out) return 0;
+  memset(out, 0, sizeof(*out));
+  out->start = stack_pointer;
+  if (!stack_pointer || !g_diag_image || !g_diag_image->base) return 0;
+  u64 high = stack_high;
+#if defined(_WIN32)
+  MEMORY_BASIC_INFORMATION memory{};
+  if (!VirtualQuery((const void*)(uintptr_t)stack_pointer, &memory,
+                    sizeof(memory)) ||
+      memory.State != MEM_COMMIT ||
+      (memory.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0)
+    return 0;
+  const u64 begin = (u64)(uintptr_t)memory.BaseAddress;
+  if (begin + memory.RegionSize < begin) return 0;
+  const u64 end = begin + (u64)memory.RegionSize;
+  if (stack_pointer < begin || stack_pointer >= end) return 0;
+  if (!high || high > end) high = end;
+  if (high < begin) return 0;
+#else
+  if (!high) return 0;
+#endif
+  if (high <= stack_pointer) return 0;
+  const u64 available = high - stack_pointer;
+  size_t total = (size_t)(available < kDiagStackMaxBytes
+                              ? available
+                              : kDiagStackMaxBytes);
+  total &= ~(sizeof(u64) - 1);
+  int count = 0;
+  u64 words[kDiagStackChunkWords];
+  for (size_t offset = 0; offset < total && count < 4;
+       offset += sizeof(words)) {
+    size_t chunk = total - offset;
+    if (chunk > sizeof(words)) chunk = sizeof(words);
+    memcpy(words, (const void*)(uintptr_t)(stack_pointer + offset), chunk);
+    const size_t word_count = chunk / sizeof(u64);
+    for (size_t i = 0; i < word_count && count < 4; ++i) {
+      out->bytes = (u32)(offset + (i + 1) * sizeof(u64));
+      const u64 pc = words[i];
+      if (pc == caller || !diag_pc_in_jvm(pc)) continue;
+      ++out->candidates;
+      if (!diag_call_site_valid(pc)) continue;
+      bool duplicate = false;
+      for (int j = 0; j < count; ++j) {
+        if (out->frames[j] == pc) {
+          duplicate = true;
+          break;
+        }
+      }
+      if (duplicate) continue;
+      out->frames[count++] = pc;
+    }
+  }
+  return count;
 }
 
 extern "C" void* trt_jvm_diag_override(const trt_image* img, const char* module,
@@ -558,10 +668,12 @@ extern "C" int trt_jvm_diag_dump_abort(u32 tid, void (*log)(const char*)) {
     diag_format_pc(match.frames[i], frames[i], sizeof(frames[i]));
   snprintf(line, sizeof(line),
            "jvm-diag: malloc-abort state=inflight seq=%llu tid=%u size=%llu "
-           "caller=%s frames=%s,%s,%s,%s overflow=%llu",
+           "caller=%s frames=%s,%s,%s,%s stack=0x%llx bytes=%u candidates=%u overflow=%llu",
            (unsigned long long)match.seq, match.tid,
            (unsigned long long)match.size, caller, frames[0], frames[1],
-           frames[2], frames[3], (unsigned long long)overflow);
+           frames[2], frames[3], (unsigned long long)match.stack_start,
+           match.stack_bytes, match.stack_candidates,
+           (unsigned long long)overflow);
   emit(line);
   return 1;
 }

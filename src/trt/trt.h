@@ -101,11 +101,19 @@ typedef struct trt_image {
 #ifdef __cplusplus
 extern "C" {
 #endif
+typedef struct trt_jvm_diag_stack_capture {
+  u64 frames[4];
+  u64 start;
+  u32 bytes;
+  u32 candidates;
+} trt_jvm_diag_stack_capture;
 void* trt_jvm_diag_override(const trt_image* img, const char* module,
                             const char* symbol, void* fn);
 void trt_jvm_diag_reset(void);
 int trt_jvm_diag_format_allocation(const void* ptr, char* out, size_t cap);
 u64 trt_jvm_diag_overflow_count(void);
+int trt_jvm_diag_capture_stack(u64 stack_pointer, u64 stack_high, u64 caller,
+                               trt_jvm_diag_stack_capture* out);
 int trt_jvm_diag_dump_abort(u32 tid, void (*log)(const char* line));
 int trt_jvm_diag_dump_fault(u64 pc, u64 rax, u64 rbx, u64 rcx, u64 rdx,
                             u64 rbp, u64 r14, u64 r15,
