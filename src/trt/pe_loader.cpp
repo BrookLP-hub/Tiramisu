@@ -564,20 +564,47 @@ void TRT_GUEST_ABI diag_free_wrapper(void* ptr) {
   u32 alloc_tid = 0;
   {
     std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+    DiagAllocEntry* entry = diag_find_tracked_locked(ptr);
+    const bool live_generation = entry && entry->state == DIAG_ALLOC_ALLOCATED;
+    bool recent_match = false;
     for (size_t i = 0; i < 8; ++i) {
       if (g_diag_recent_free[i] == ptr) {
-        char dline[160];
-        snprintf(dline, sizeof(dline),
-                 "jvm-diag: DOUBLE FREE ptr=%llx caller=0x%llx",
-                 (unsigned long long)(uintptr_t)ptr,
-                 (unsigned long long)caller);
-        trt_core_log(dline);
-        return;
+        recent_match = true;
+        break;
       }
+    }
+    if (recent_match && !live_generation) {
+      char caller_a[64];
+      char caller_f[64];
+      char caller_f1[64];
+      diag_format_pc(caller, caller_a, sizeof(caller_a));
+      diag_format_pc(entry ? entry->free_caller : 0, caller_f, sizeof(caller_f));
+      diag_format_pc(entry ? entry->free_frames[0] : 0, caller_f1, sizeof(caller_f1));
+      char dline[512];
+      snprintf(dline, sizeof(dline),
+               "jvm-diag: DOUBLE FREE ptr=%llx caller=%s size=%llu "
+               "alloc_caller=%s alloc_seq=%llu first_free_caller=%s "
+               "first_free_frame0=%s free_seq=%llu tracked=%d",
+               (unsigned long long)(uintptr_t)ptr, caller_a,
+               entry ? (unsigned long long)entry->size : 0ull,
+               entry ? "" : "", entry ? (unsigned long long)entry->alloc_seq : 0ull,
+               caller_f, caller_f1,
+               entry ? (unsigned long long)entry->free_seq : 0ull,
+               entry ? 1 : 0);
+      if (entry) {
+        char alloc_pc[64];
+        diag_format_pc(entry->alloc_caller, alloc_pc, sizeof(alloc_pc));
+        size_t len = strlen(dline);
+        snprintf(dline + len, sizeof(dline) - len, " alloc_caller=%s",
+                 alloc_pc);
+      }
+      trt_core_log(dline);
+      if (entry) return;  // true double free of a quarantined block: hold it
+      g_diag_free(ptr);   // foreign re-free: match plain-CRT behavior
+      return;
     }
     g_diag_recent_free[g_diag_recent_free_next] = ptr;
     g_diag_recent_free_next = (g_diag_recent_free_next + 1) & 7;
-    DiagAllocEntry* entry = diag_find_tracked_locked(ptr);
     if (entry && entry->state == DIAG_ALLOC_ALLOCATED) {
       diag_capture_frames(entry->free_frames, caller);
       entry->state = DIAG_ALLOC_FREED;
