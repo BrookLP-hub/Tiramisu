@@ -187,6 +187,19 @@ jobs:
           export PATH="/usr/lib/llvm-19/bin:$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
           bash third_party/build-fna-stack.sh
 
+      - name: MSIX-Revision automatisch hochzaehlen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REPO="${{ github.repository }}"
+          BASE="$(grep -oP 'Version="0\.2\.54\.\K[0-9]+' package/AppxManifest.xml | head -1)"
+          LATEST="$(gh release list --repo "$REPO" --limit 50 --json tagName \
+            --jq '[.[].tagName | select(test("^v0\\.2\\.54\\.[0-9]+$")) | sub("^v0\\.2\\.54\\."; "") | tonumber] | max // 0')"
+          REV="$(( (BASE > LATEST ? BASE : LATEST) + 1 ))"
+          echo "Manifest-Revision: $BASE, neuestes Release: $LATEST -> baue 0.2.54.$REV"
+          sed -i "s/Version=\"0\.2\.54\.[0-9]*\"/Version=\"0.2.54.$REV\"/" package/AppxManifest.xml
+          grep -n 'Version="0.2.54' package/AppxManifest.xml
+
       - name: Build Tiramisu release artifacts
         run: |
           export PATH="/usr/lib/llvm-19/bin:$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
