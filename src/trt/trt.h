@@ -118,6 +118,8 @@ int trt_jvm_diag_dump_abort(u32 tid, void (*log)(const char* line));
 int trt_jvm_diag_dump_fault(u64 pc, u64 rax, u64 rbx, u64 rcx, u64 rdx,
                             u64 rbp, u64 r14, u64 r15,
                             void (*log)(const char* line));
+void trt_jvm_diag_set_quarantine(int enable);
+int trt_jvm_diag_quarantine_scan(void);
 #ifdef __cplusplus
 }
 #endif

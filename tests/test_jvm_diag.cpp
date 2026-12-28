@@ -177,6 +177,7 @@ void capture_log(const char* line) {
 
 void test_tracker() {
   trt_jvm_diag_reset();
+  trt_jvm_diag_set_quarantine(0);
   fake_reset();
   trt_image image = make_image();
   trt_image other = make_image();
@@ -202,10 +203,11 @@ void test_tracker() {
   CHECK(trt_jvm_diag_format_allocation(tracked, state, sizeof(state)) == 1 &&
             strstr(state, "state=allocated"),
         "16-byte allocation is tracked");
-  void* untracked = malloc_fn(32);
-  CHECK(untracked != nullptr &&
-            trt_jvm_diag_format_allocation(untracked, state, sizeof(state)) == 0,
-        "non-16-byte allocation remains untracked");
+  void* sized = malloc_fn(32);
+  CHECK(sized != nullptr &&
+            trt_jvm_diag_format_allocation(sized, state, sizeof(state)) == 1 &&
+            strstr(state, "size=32"),
+        "allocation tracking records the requested size");
 
   free_fn(tracked);
   CHECK(g_free_saw_freed.load(std::memory_order_relaxed),
@@ -289,6 +291,45 @@ void test_tracker() {
   bind_crt(&next_image);
   CHECK(trt_jvm_diag_format_allocation(reused, state, sizeof(state)) == 0,
         "a new JVM image resets stale allocation history");
+}
+
+void test_quarantine() {
+  trt_jvm_diag_reset();
+  trt_jvm_diag_set_quarantine(1);
+  fake_reset();
+  trt_image image = make_image();
+  Bindings bindings = bind_crt(&image);
+  MallocFn malloc_fn = (MallocFn)bindings.malloc_fn;
+  FreeFn free_fn = (FreeFn)bindings.free_fn;
+  const unsigned frees_before =
+      g_free_calls.load(std::memory_order_relaxed);
+  char state[1024];
+  void* block = malloc_fn(16);
+  CHECK(block != nullptr, "quarantine test allocates through the wrapper");
+  put64(block, 0x1122334455667788ull);
+  free_fn(block);
+  CHECK(g_free_calls.load(std::memory_order_relaxed) == frees_before,
+        "quarantined free does not reach the original free");
+  CHECK(trt_jvm_diag_format_allocation(block, state, sizeof(state)) == 1 &&
+            strstr(state, "state=FREED"),
+        "quarantined block retains free attribution");
+  CHECK(trt_jvm_diag_quarantine_scan() == 0,
+        "untouched quarantined block reports no write");
+  put64(block, 9);
+  CHECK(trt_jvm_diag_quarantine_scan() == 1,
+        "quarantine scan detects the after-free write");
+  CHECK(trt_jvm_diag_quarantine_scan() == 0,
+        "canary update silences repeated identical writes");
+  void* foreign = fake_malloc(16);
+  const unsigned foreign_frees =
+      g_free_calls.load(std::memory_order_relaxed);
+  free_fn(foreign);
+  CHECK(g_free_calls.load(std::memory_order_relaxed) == foreign_frees + 1,
+        "foreign free passes through without quarantine");
+  free_fn(block);
+  CHECK(g_free_calls.load(std::memory_order_relaxed) == foreign_frees + 1,
+        "double free of a quarantined pointer is detected and held");
+  trt_jvm_diag_set_quarantine(0);
 }
 
 void test_malloc_abort() {
@@ -506,7 +547,9 @@ void test_bucket_dump() {
 
 int main() {
   setvbuf(stdout, nullptr, _IONBF, 0);
+  trt_jvm_diag_set_quarantine(0);
   test_tracker();
+  test_quarantine();
   test_malloc_abort();
   test_stack_capture();
   test_bucket_dump();

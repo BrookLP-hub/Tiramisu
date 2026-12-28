@@ -108,6 +108,10 @@ constexpr u64 kDiagDictionaryFaultRva = 0x37e0e1ull;
 constexpr size_t kDiagInflightSize = 128;
 constexpr size_t kDiagStackMaxBytes = 4096;
 constexpr size_t kDiagStackChunkWords = 32;
+constexpr size_t kDiagQuarantineSize = 16384;
+constexpr u64 kDiagQuarantineMaxBytes = 96ull * 1024 * 1024;
+constexpr size_t kDiagQuarantineMaxSize = 4096;
+constexpr u64 kDiagQuarantineMaxReports = 64;
 
 enum DiagAllocState {
   DIAG_ALLOC_EMPTY = 0,
@@ -126,7 +130,20 @@ struct DiagAllocEntry {
   u64 free_frames[4];
   u32 alloc_tid;
   u32 free_tid;
+  u64 size;
   DiagAllocState state;
+};
+
+struct DiagQuarantineEntry {
+  void* ptr;
+  u64 canary[2];
+  u64 alloc_caller;
+  u64 alloc_seq;
+  u64 size;
+  u64 quar_seq;
+  u32 alloc_tid;
+  bool full_word;
+  bool used;
 };
 
 struct DiagReallocGuard {
@@ -171,6 +188,15 @@ DiagFreeFn g_diag_free = nullptr;
 DiagInflightEntry g_diag_inflight[kDiagInflightSize];
 u64 g_diag_inflight_seq = 0;
 size_t g_diag_inflight_next = 0;
+DiagQuarantineEntry g_diag_quarantine[kDiagQuarantineSize];
+size_t g_diag_quarantine_next = 0;
+u64 g_diag_quarantine_seq = 0;
+u64 g_diag_quarantine_bytes = 0;
+std::atomic<u64> g_diag_quarantine_reports{0};
+std::atomic<bool> g_diag_quarantine_enabled{true};
+std::atomic<u64> g_diag_scan_tick{0};
+const void* g_diag_recent_free[8];
+size_t g_diag_recent_free_next = 0;
 
 bool diag_ieq(const char* a, const char* b) {
   if (!a || !b) return false;
@@ -267,7 +293,8 @@ void diag_capture_frames(u64 frames[4], u64 caller) {
   memcpy(frames, capture.frames, sizeof(capture.frames));
 }
 
-void diag_insert_allocated_locked(const void* ptr, u64 caller, u32 tid) {
+void diag_insert_allocated_locked(const void* ptr, u64 caller, u32 tid,
+                                  u64 size) {
   const size_t start = diag_hash(ptr);
   DiagAllocEntry* reusable = nullptr;
   DiagAllocEntry* selected = nullptr;
@@ -277,7 +304,8 @@ void diag_insert_allocated_locked(const void* ptr, u64 caller, u32 tid) {
       selected = &entry;
       break;
     }
-    if (!reusable && (!entry.ptr || entry.state == DIAG_ALLOC_UNTRACKED))
+    if (!reusable && (!entry.ptr || entry.state == DIAG_ALLOC_UNTRACKED ||
+                      entry.state == DIAG_ALLOC_FREED))
       reusable = &entry;
     if (!entry.ptr) break;
   }
@@ -297,14 +325,15 @@ void diag_insert_allocated_locked(const void* ptr, u64 caller, u32 tid) {
   fresh.alloc_seq = ++g_diag_seq;
   fresh.alloc_caller = caller;
   fresh.alloc_tid = tid;
+  fresh.size = size;
   fresh.state = DIAG_ALLOC_ALLOCATED;
   *selected = fresh;
 }
 
-void diag_mark_allocated(const void* ptr, u64 caller, u32 tid) {
+void diag_mark_allocated(const void* ptr, u64 caller, u32 tid, u64 size) {
   if (!ptr) return;
   std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
-  diag_insert_allocated_locked(ptr, caller, tid);
+  diag_insert_allocated_locked(ptr, caller, tid, size);
 }
 
 void diag_mark_freed(const void* ptr, u64 caller, u32 tid) {
@@ -339,7 +368,7 @@ void diag_realloc_end(const void* ptr, void* result, size_t size,
   std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
   if (!guard->active) {
     if (result && size == 16)
-      diag_insert_allocated_locked(result, guard->caller, guard->tid);
+      diag_insert_allocated_locked(result, guard->caller, guard->tid, size ? size : 1);
     return;
   }
   DiagAllocEntry* entry = diag_find_any_locked(ptr);
@@ -378,7 +407,7 @@ void diag_realloc_end(const void* ptr, void* result, size_t size,
   entry->free_caller = guard->caller;
   entry->free_tid = guard->tid;
   memcpy(entry->free_frames, guard->frames, sizeof(entry->free_frames));
-  if (size == 16) diag_insert_allocated_locked(result, guard->caller, guard->tid);
+  diag_insert_allocated_locked(result, guard->caller, guard->tid, size ? size : 1);
 }
 
 void diag_inflight_begin(size_t size, u64 caller, u32 tid,
@@ -446,9 +475,10 @@ void diag_format_entry(const DiagAllocEntry& entry, char* out, size_t cap) {
                       : entry.state == DIAG_ALLOC_REALLOCATING ? "reallocating"
                       : "untracked";
   snprintf(out, cap,
-           "state=%s alloc_seq=%llu alloc_tid=%u alloc_caller=%s "
+           "state=%s size=%llu alloc_seq=%llu alloc_tid=%u alloc_caller=%s "
            "free_seq=%llu free_tid=%u free_caller=%s frames=%s,%s,%s,%s",
-           state, (unsigned long long)entry.alloc_seq, entry.alloc_tid, alloc_pc,
+           state, (unsigned long long)entry.size,
+           (unsigned long long)entry.alloc_seq, entry.alloc_tid, alloc_pc,
            (unsigned long long)entry.free_seq, entry.free_tid, free_pc,
            frame0, frame1, frame2, frame3);
 }
@@ -457,15 +487,25 @@ void diag_reset_internal() {
   std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
   memset(g_diag_allocs, 0, sizeof(g_diag_allocs));
   memset(g_diag_inflight, 0, sizeof(g_diag_inflight));
+  memset(g_diag_quarantine, 0, sizeof(g_diag_quarantine));
+  memset(g_diag_recent_free, 0, sizeof(g_diag_recent_free));
   g_diag_seq = 0;
   g_diag_inflight_seq = 0;
   g_diag_inflight_next = 0;
+  g_diag_quarantine_next = 0;
+  g_diag_quarantine_seq = 0;
+  g_diag_quarantine_bytes = 0;
+  g_diag_quarantine_reports.store(0, std::memory_order_relaxed);
+  g_diag_scan_tick.store(0, std::memory_order_relaxed);
+  g_diag_recent_free_next = 0;
   g_diag_overflow.store(0, std::memory_order_relaxed);
   g_diag_image = nullptr;
   g_diag_malloc = nullptr;
   g_diag_realloc = nullptr;
   g_diag_free = nullptr;
 }
+
+int diag_quarantine_scan();
 
 void* TRT_GUEST_ABI diag_malloc_wrapper(size_t size) {
   const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
@@ -477,13 +517,81 @@ void* TRT_GUEST_ABI diag_malloc_wrapper(size_t size) {
   diag_inflight_begin(size, caller, tid, &capture, &guard);
   void* result = g_diag_malloc(size);
   diag_inflight_end(&guard);
-  if (result && size == 16) diag_mark_allocated(result, caller, tid);
+  if (result) diag_mark_allocated(result, caller, tid, size ? size : 1);
+  if ((g_diag_scan_tick.fetch_add(1, std::memory_order_relaxed) & 255) == 0)
+    diag_quarantine_scan();
   return result;
 }
 
 void TRT_GUEST_ABI diag_free_wrapper(void* ptr) {
   const u64 caller = (u64)(uintptr_t)__builtin_return_address(0);
-  diag_mark_freed(ptr, caller, trt_GetCurrentThreadId());
+  if (!ptr) return;
+  const u32 tid = trt_GetCurrentThreadId();
+  u64 size = 0;
+  u64 alloc_caller = 0;
+  u64 alloc_seq = 0;
+  u32 alloc_tid = 0;
+  {
+    std::lock_guard<std::timed_mutex> lock(g_diag_alloc_mu);
+    for (size_t i = 0; i < 8; ++i) {
+      if (g_diag_recent_free[i] == ptr) {
+        char dline[160];
+        snprintf(dline, sizeof(dline),
+                 "jvm-diag: DOUBLE FREE ptr=%llx caller=0x%llx",
+                 (unsigned long long)(uintptr_t)ptr,
+                 (unsigned long long)caller);
+        trt_core_log(dline);
+        return;
+      }
+    }
+    g_diag_recent_free[g_diag_recent_free_next] = ptr;
+    g_diag_recent_free_next = (g_diag_recent_free_next + 1) & 7;
+    DiagAllocEntry* entry = diag_find_tracked_locked(ptr);
+    if (entry && entry->state == DIAG_ALLOC_ALLOCATED) {
+      diag_capture_frames(entry->free_frames, caller);
+      entry->state = DIAG_ALLOC_FREED;
+      entry->free_seq = ++g_diag_seq;
+      entry->free_caller = caller;
+      entry->free_tid = tid;
+      size = entry->size;
+      alloc_caller = entry->alloc_caller;
+      alloc_seq = entry->alloc_seq;
+      alloc_tid = entry->alloc_tid;
+    }
+    const bool quarantine = g_diag_quarantine_enabled.load(std::memory_order_relaxed) &&
+                            size && size <= kDiagQuarantineMaxSize &&
+                            g_diag_quarantine_bytes + size <=
+                                kDiagQuarantineMaxBytes;
+    if (quarantine) {
+      DiagQuarantineEntry& slot = g_diag_quarantine[g_diag_quarantine_next];
+      if (slot.used && slot.ptr) {
+        g_diag_quarantine_bytes -= slot.size;
+        g_diag_free(slot.ptr);
+      }
+      slot.ptr = ptr;
+      slot.canary[0] = *(const u64*)ptr;
+      slot.canary[1] = size > 8 ? *((const u64*)ptr + 1) : 0;
+      slot.alloc_caller = alloc_caller;
+      slot.alloc_seq = alloc_seq;
+      slot.size = size;
+      slot.quar_seq = ++g_diag_quarantine_seq;
+      slot.alloc_tid = alloc_tid;
+      slot.full_word = size > 8;
+      slot.used = true;
+      g_diag_quarantine_bytes += size;
+      g_diag_quarantine_next =
+          (g_diag_quarantine_next + 1) % kDiagQuarantineSize;
+      static std::atomic<bool> quar_noted{false};
+      if (!quar_noted.exchange(true)) {
+        char qline[160];
+        snprintf(qline, sizeof(qline),
+                 "jvm-diag: quarantine armed (%llu bytes held)",
+                 (unsigned long long)g_diag_quarantine_bytes);
+        trt_core_log(qline);
+      }
+      return;
+    }
+  }
   g_diag_free(ptr);
 }
 
@@ -513,6 +621,56 @@ bool diag_read_u64(u64 address, u64* out) {
   return true;
 }
 
+int diag_quarantine_scan() {
+  std::unique_lock<std::timed_mutex> lock(g_diag_alloc_mu, std::defer_lock);
+  if (!lock.try_lock_for(std::chrono::milliseconds(50))) return -1;
+  char line[512];
+  char caller[64];
+  int found = 0;
+  for (size_t i = 0; i < kDiagQuarantineSize; ++i) {
+    DiagQuarantineEntry& slot = g_diag_quarantine[i];
+    if (!slot.used || !slot.ptr || !slot.size) continue;
+    u64 now[2] = {0, 0};
+    if (!diag_read_u64((u64)(uintptr_t)slot.ptr, &now[0])) continue;
+    if (slot.full_word && !diag_read_u64((u64)(uintptr_t)slot.ptr + 8, &now[1]))
+      continue;
+    const u64 first_mask = slot.size >= 8 ? ~0ull
+                          : slot.size == 0 ? 0ull
+                          : ((1ull << (slot.size * 8)) - 1ull);
+    bool changed = (now[0] & first_mask) != (slot.canary[0] & first_mask) ||
+                   (slot.full_word && now[1] != slot.canary[1]);
+    if (!changed) continue;
+    ++found;
+    diag_format_pc(slot.alloc_caller, caller, sizeof(caller));
+    if (g_diag_quarantine_reports.fetch_add(1, std::memory_order_relaxed) <
+        kDiagQuarantineMaxReports) {
+      snprintf(line, sizeof(line),
+               "jvm-diag: QUARANTINE WRITE ptr=%llx size=%llu quar_seq=%llu "
+               "alloc_caller=%s alloc_seq=%llu alloc_tid=%u "
+               "old=%016llx,%016llx new=%016llx,%016llx",
+               (unsigned long long)(uintptr_t)slot.ptr,
+               (unsigned long long)slot.size,
+               (unsigned long long)slot.quar_seq, caller,
+               (unsigned long long)slot.alloc_seq, slot.alloc_tid,
+               (unsigned long long)slot.canary[0],
+               (unsigned long long)slot.canary[1],
+               (unsigned long long)now[0], (unsigned long long)now[1]);
+      trt_core_log(line);
+    }
+    slot.canary[0] = now[0];
+    slot.canary[1] = now[1];
+  }
+  return found;
+}
+
+}
+
+extern "C" void trt_jvm_diag_set_quarantine(int enable) {
+  g_diag_quarantine_enabled.store(enable != 0, std::memory_order_relaxed);
+}
+
+extern "C" int trt_jvm_diag_quarantine_scan(void) {
+  return diag_quarantine_scan();
 }
 
 extern "C" int trt_jvm_diag_capture_stack(u64 stack_pointer, u64 stack_high,
